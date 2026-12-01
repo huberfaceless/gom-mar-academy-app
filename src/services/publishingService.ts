@@ -1,3 +1,4 @@
+import { preparePinterestQueuePayload, pinterestBase64Media } from '../utils/pinterestQueuePayload';
 import { matchesPublishingTarget, matchesCurrentYouTubeUpload } from '../utils/publishingTarget';
 import { 
   PublishingJob, 
@@ -229,11 +230,7 @@ export class PublishingService {
           url: job.payload.imageUrl,
         };
       } else if (job.payload.imageBase64) {
-        payload.media_source = {
-          source_type: 'image_base64',
-          content_type: 'image/png',
-          data: job.payload.imageBase64.replace(/^data:image\/\w+;base64,/, ''),
-        };
+        payload.media_source = pinterestBase64Media(job.payload.imageBase64);
       } else {
         payload.media_source = {
           source_type: 'image_url',
@@ -369,6 +366,10 @@ export class PublishingService {
       throw new Error('Dieser Inhalt befindet sich bereits in der Publishing Queue.');
     }
 
+    const payload = isPinterestPin
+      ? await preparePinterestQueuePayload(params.payload!)
+      : params.payload;
+
     const jobId = `pub_job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const schedulerJobId = `sched_job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
@@ -385,7 +386,7 @@ export class PublishingService {
       status: 'SCHEDULED',
       attempts: 0,
       maxAttempts: 3,
-      payload: params.payload,
+      payload,
       executionLogs: [],
       createdAt: now,
       updatedAt: now,

@@ -1,3 +1,4 @@
+import { assertQueueDocumentFits } from '../utils/pinterestQueuePayload';
 import { 
   collection, 
   doc, 
@@ -47,7 +48,7 @@ export function firestoreWriteErrorMessage(err: unknown): string {
     ? (err as { code: string }).code.replace(/^firestore\//, '') : '';
   const message = err instanceof Error ? err.message : '';
   // Match diagnostic patterns only; never expose raw SDK messages, URLs or document data.
-  if (/maximum.*(?:size|bytes)|(?:document|field|value).*(?:too large|exceeds)|longer than.*bytes/i.test(message)) {
+  if (/maximum.*(?:size|bytes)|(?:document|field|value|payload).*(?:too large|exceeds)|longer than.*bytes/i.test(message)) {
     return 'Die Bild- oder Inhaltsdaten sind für einen Firestore-Auftrag zu groß. Bitte ein kleineres Hintergrundbild verwenden und erneut einreihen. (document-too-large)';
   }
   if (code === 'permission-denied' || code === 'unauthenticated') {
@@ -301,6 +302,7 @@ export class FirestoreContentService {
       updatedAt: new Date().toISOString(),
     };
 
+    assertQueueDocumentFits(dataToSave);
     try {
       const docRef = doc(db, COLLECTION_PUBLISHING_JOBS, job.id);
       const serialized = JSON.parse(JSON.stringify(dataToSave));
