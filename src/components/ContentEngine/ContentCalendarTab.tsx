@@ -148,7 +148,9 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   const [schedulerJobs, setSchedulerJobs] = useState<SchedulerJob[]>([]);
   const [isLoadingJobs, setIsLoadingJobs] = useState<boolean>(false);
   const [activeJobRunningId, setActiveJobRunningId] = useState<string | null>(null);
+  const [enqueueErrors, setEnqueueErrors] = useState<Record<string, string>>({});
   const [actionNotice, setActionNotice] = useState<{ text: string; type: 'info' | 'success' | 'warning' } | null>(null);
+  useEffect(() => { setEnqueueErrors({}); }, [project.id]);
   const [schedulerServerStatus, setSchedulerServerStatus] = useState<{ active?: boolean; systemTime?: string; lastExecution?: any } | null>(null);
   const [isTriggeringSweep, setIsTriggeringSweep] = useState<boolean>(false);
   const [selectedLogJob, setSelectedLogJob] = useState<PublishingJob | null>(null);
@@ -495,6 +497,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
     if (savingBoardId) return;
 
+    setEnqueueErrors(current => ({ ...current, [item.id]: '' }));
     try {
       const { publishingJob } = await PublishingService.enqueueJob(user.uid, {
         projectId: project.projectSettings.id,
@@ -535,8 +538,10 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         type: 'success',
       });
     } catch (err: any) {
+      const message = err instanceof Error ? err.message : hubText('Der Auftrag konnte nicht gespeichert werden.');
+      setEnqueueErrors(current => ({ ...current, [item.id]: message }));
       setActionNotice({
-        text: `Fehler beim Einreihen in die Warteschlange: ${err.message}`,
+        text: hubText('Fehler beim Einreihen in die Warteschlange: {0}', message),
         type: 'warning',
       });
     }
@@ -565,6 +570,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
       let queuedCount = 0;
       let failedCount = 0;
       for (const item of supportedItems) {
+        setEnqueueErrors(current => ({ ...current, [item.id]: '' }));
         try {
           await PublishingService.enqueueJob(user.uid, {
             projectId: project.projectSettings.id,
@@ -578,6 +584,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           queuedCount++;
         } catch (e) {
           failedCount++;
+          setEnqueueErrors(current => ({ ...current, [item.id]: e instanceof Error ? e.message : hubText('Der Auftrag konnte nicht gespeichert werden.') }));
           console.warn('Batch enqueue item error:', e);
         }
       }
@@ -1032,6 +1039,11 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                   </button>
                 )}
               </div>
+              {enqueueErrors[item.id] && (
+                <p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {enqueueErrors[item.id]}
+                </p>
+              )}
             </div>
           );
         })}

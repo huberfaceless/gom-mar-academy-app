@@ -42,9 +42,32 @@ const COLLECTION_PUBLISHING_JOBS = 'publishingJobs';
 const COLLECTION_SCHEDULER_JOBS = 'schedulerJobs';
 const FIRESTORE_WRITE_TIMEOUT_MS = 8000;
 
+export function firestoreWriteErrorMessage(err: unknown): string {
+  const code = typeof (err as { code?: unknown })?.code === 'string'
+    ? (err as { code: string }).code.replace(/^firestore\//, '') : '';
+  const message = err instanceof Error ? err.message : '';
+  // Match diagnostic patterns only; never expose raw SDK messages, URLs or document data.
+  if (/maximum.*(?:size|bytes)|(?:document|field|value).*(?:too large|exceeds)|longer than.*bytes/i.test(message)) {
+    return 'Die Bild- oder Inhaltsdaten sind für einen Firestore-Auftrag zu groß. Bitte ein kleineres Hintergrundbild verwenden und erneut einreihen. (document-too-large)';
+  }
+  if (code === 'permission-denied' || code === 'unauthenticated') {
+    return `Firestore hat den Schreibzugriff abgelehnt. Bitte erneut anmelden und die Kontoberechtigung prüfen. (${code})`;
+  }
+  if (code === 'invalid-argument') {
+    return 'Firestore hat ungültige Auftragsdaten abgelehnt. Bitte den betroffenen Inhalt prüfen. (invalid-argument)';
+  }
+  if (code === 'resource-exhausted') {
+    return 'Das Firestore-Kontingent ist derzeit ausgeschöpft. Bitte später erneut versuchen. (resource-exhausted)';
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded' || message === 'Firestore operation timed out') {
+    return 'Firestore hat das Speichern nicht rechtzeitig bestätigt. Bitte die Verbindung prüfen und die Warteschlange aktualisieren, bevor du erneut einreihst. (cloud-timeout)';
+  }
+  return 'Firestore konnte das Speichern nicht bestätigen. Bitte die Warteschlange aktualisieren und erneut versuchen. (cloud-write-failed)';
+}
+
 function rethrowFirestoreWriteError(err: unknown): never {
   handleFirestoreError(err);
-  throw new Error('Die Änderung wurde lokal gesichert, aber von der Cloud nicht bestätigt. Bitte erneut versuchen.');
+  throw new Error(firestoreWriteErrorMessage(err));
 }
 
 async function firestoreWithTimeout<T>(promise: Promise<T>, timeoutMs: number = 2000): Promise<T> {

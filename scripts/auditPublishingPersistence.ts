@@ -187,9 +187,14 @@ let documents: Record<string, any> = {};
 let cachedPublishing: any[] = [];
 let cachedScheduler: any[] = [];
 let failCommit = false;
+let writeError: unknown = null;
 const deletedField = '__deleted__';
 const snapshot = (key: string) => ({ id: key.split('/').pop(), exists: () => Boolean(documents[key]), data: () => structuredClone(documents[key]) });
 const mock = {
+  setDoc: async (key: string, value: any) => {
+    if (writeError) throw writeError;
+    documents[key] = structuredClone(value);
+  },
   doc: (_db: unknown, collection: string, id: string) => `${collection}/${id}`,
   collection: (_db: unknown, name: string) => name,
   query: (...parts: any[]) => parts,
@@ -227,6 +232,33 @@ const bundled = await build({
   } }],
 });
 const { FirestoreContentService: scheduleService } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
+// Echter Queue-Schreibpfad: konkrete Diagnose statt einer falschen lokalen Speicherzusage.
+for (const [failure, expected] of [
+  [Object.assign(new Error('private data https://secret.invalid'), { code: 'permission-denied' }), /Schreibzugriff.*permission-denied/],
+  [Object.assign(new Error('private data'), { code: 'firestore/unauthenticated' }), /Kontoberechtigung.*unauthenticated/],
+  [new Error('The value of property imageUrl is longer than 1048487 bytes'), /kleineres Hintergrundbild.*document-too-large/],
+  [Object.assign(new Error('private data'), { code: 'invalid-argument' }), /Auftragsdaten.*invalid-argument/],
+  [Object.assign(new Error('private data'), { code: 'resource-exhausted' }), /Kontingent.*resource-exhausted/],
+  [Object.assign(new Error('private data'), { code: 'unavailable' }), /Warteschlange aktualisieren.*cloud-timeout/],
+  [new Error('Firestore operation timed out'), /Warteschlange aktualisieren.*cloud-timeout/],
+  [new Error('private data https://secret.invalid'), /cloud-write-failed/],
+] as const) {
+  writeError = failure;
+  for (const [method, cache] of [
+    ['savePublishingJob', () => cachedPublishing], ['saveSchedulerJob', () => cachedScheduler],
+  ] as const) {
+    const before = structuredClone(cache());
+    await assert.rejects(scheduleService[method]('owner', { id: 'failed-job' } as any), (error: Error) => {
+      assert.match(error.message, expected);
+      assert.doesNotMatch(error.message, /lokal gesichert|private data|secret[.]invalid/);
+      return true;
+    });
+    assert.deepEqual(cache(), before, 'Ein nicht bestätigter Auftrag darf nicht als lokal gespeichert gelten.');
+  }
+}
+writeError = null;
+assert.match(calendar, /enqueueErrors\[item.id\][\s\S]*role="alert"/, 'Der Fehler muss direkt beim betroffenen Inhalt stehen.');
+
 const oldDate = '2026-10-04T07:00:00.000Z';
 const newDate = '2026-10-03T07:10:00.000Z';
 const resetSchedule = () => {
