@@ -1,3 +1,4 @@
+import { assertQueueDocumentFits, preparePinterestQueuePayload, pinterestBase64Media, MAX_QUEUE_IMAGE_CHARS } from '../src/utils/pinterestQueuePayload';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { matchesPublishingTarget, matchesCurrentYouTubeUpload } from '../src/utils/publishingTarget';
@@ -394,6 +395,78 @@ assert.equal(queueReads, 1);
 assert.equal(queueWrites.length, 2);
 assert.equal(queueWrites[0].payload.boardId, 'board-42');
 assert.equal(queueWrites[1].publishingJobId, queueWrites[0].id);
+// Browser-upload regression: large embedded images and nested tags must not reach Firestore unchanged.
+const largeImage = 'data:image/png;base64,' + 'A'.repeat(1_100_000);
+assert.throws(() => assertQueueDocumentFits({ payload: { imageUrl: largeImage } }), /document-too-large/);
+await assert.rejects(scheduleService.savePublishingJob('owner', { id: 'oversized', payload: { imageUrl: largeImage } } as any), /document-too-large/);
+assert.equal(documents['publishingJobs/oversized'], undefined);
+assert.throws(() => assertQueueDocumentFits({ payload: { tags: [['community']] } }), /nested-array/);
+let canvasDraws = 0;
+const qualities: number[] = [];
+const dimensions: number[][] = [];
+const previousImage = (globalThis as any).Image;
+const previousDocument = (globalThis as any).document;
+(globalThis as any).Image = class {
+  naturalWidth = 2160; naturalHeight = 3240;
+  onload?: () => void;
+  set src(_value: string) { queueMicrotask(() => this.onload?.()); }
+};
+(globalThis as any).document = { createElement: () => ({
+  width: 0, height: 0,
+  getContext() { const canvas = this; return { fillRect: () => {}, drawImage: () => { canvasDraws++; dimensions.push([canvas.width, canvas.height]); } }; },
+  toDataURL(type: string, quality: number) { assert.equal(type, 'image/jpeg'); qualities.push(quality); return 'data:image/jpeg;base64,' + 'A'.repeat(quality > .84 ? 900_000 : 600_000); },
+}) };
+try {
+  existingQueueJobs = [];
+  const payload = { title: 'Pin mit Upload', boardId: 'board-42', targetUrl: 'https://wearereal.com/de/tribe/wearereal?real=2002708', imageUrl: largeImage, tags: [['community'], 'echte Verbindung'] };
+  const untouched = structuredClone(payload);
+  const writesBefore = queueWrites.length;
+  await queueService.enqueueJob('owner', { ...pinParams, payload });
+  const saved = queueWrites[writesBefore];
+  assert.equal(queueWrites.length, writesBefore + 2);
+  assert.equal(saved.payload.imageUrl, undefined);
+  assert.ok(saved.payload.imageBase64.startsWith('data:image/jpeg;base64,'));
+  assert.ok(saved.payload.imageBase64.length <= MAX_QUEUE_IMAGE_CHARS);
+  assert.deepEqual(saved.payload.tags, ['community', 'echte Verbindung']);
+  assert.equal(saved.payload.targetUrl, payload.targetUrl);
+  assert.deepEqual(payload, untouched, 'Das Originalbild und der gespeicherte Pin dürfen nicht verändert werden.');
+  assertQueueDocumentFits(saved);
+  assert.deepEqual(dimensions, [[1080, 1620]]);
+  assert.equal(canvasDraws, 1);
+  assert.deepEqual(qualities, [.92, .84]);
+  const remote = await preparePinterestQueuePayload({ title: 'Remote', imageUrl: 'https://example.com/pin.png', imageBase64: largeImage });
+  assert.equal(remote.imageBase64, undefined, 'Eine vom Publisher ungenutzte Inline-Kopie darf den Auftrag nicht vergrößern.');
+  assert.equal(remote.imageUrl, 'https://example.com/pin.png');
+  const small = await preparePinterestQueuePayload({ title: 'Small', imageUrl: 'data:image/png;base64,AAAA' });
+  assert.equal(small.imageBase64, 'data:image/png;base64,AAAA');
+  assert.equal(canvasDraws, 1, 'Kleine PNGs bleiben unverändert.');
+  await assert.rejects(preparePinterestQueuePayload({ title: 'Broken', imageUrl: 'data:image/png;base64,broken!' }), /invalid-image/);
+  (globalThis as any).document.createElement = () => ({ getContext: () => ({ fillRect() {}, drawImage() {} }), toDataURL: () => 'data:image/jpeg;base64,' + 'A'.repeat(900_000) });
+  const failedBefore = queueWrites.length;
+  await assert.rejects(queueService.enqueueJob('owner', { ...pinParams, payload }), /document-too-large/);
+  assert.equal(queueWrites.length, failedBefore, 'Nicht passende Bilder dürfen keinen halben Auftrag erzeugen.');
+} finally {
+  if (previousImage === undefined) delete (globalThis as any).Image; else (globalThis as any).Image = previousImage;
+  if (previousDocument === undefined) delete (globalThis as any).document; else (globalThis as any).document = previousDocument;
+}
+assert.deepEqual(pinterestBase64Media('data:image/jpeg;base64,AAAA'), { source_type: 'image_base64', content_type: 'image/jpeg', data: 'AAAA' });
+assert.equal(pinterestBase64Media('data:image/png;base64,AAAA').content_type, 'image/png');
+assert.equal(pinterestBase64Media('AAAA').content_type, 'image/png', 'Alte rohe PNG-Aufträge bleiben lesbar.');
+assert.throws(() => pinterestBase64Media('data:image/svg+xml;base64,AAAA'), /nicht unterstütztes/);
+const originalFetch = globalThis.fetch;
+try {
+  let publishedPayload: any;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    publishedPayload = JSON.parse(String(init.body));
+    return { ok: true, json: async () => ({ id: 'mock-pin' }) } as Response;
+  }) as typeof fetch;
+  const result = await queueService.publishPin({ payload: { title: 'JPEG', boardId: 'board', targetUrl: 'https://example.com', imageBase64: 'data:image/jpeg;base64,AAAA' } }, 'mock-token');
+  assert.equal(result.success, true);
+  assert.equal(publishedPayload.media_source.content_type, 'image/jpeg');
+  assert.equal(publishedPayload.media_source.data, 'AAAA');
+} finally { globalThis.fetch = originalFetch; }
+
+
 // A completed upload blocks only that exact YouTube video, never its replacement.
 const youtubeParams = { projectId: 'project', contentProjectId: 'content', contentId: 'yt_video_main', platform: 'YOUTUBE', contentType: 'VIDEO', scheduledAt: newDate, payload: { title: 'New video', metadata: { videoId: 'new-upload' } } };
 const oldYouTubeJob = { ...youtubeParams, id: 'old-job', status: 'PUBLISHED', payload: { title: 'Old video', metadata: { videoId: 'old-upload' } } };
