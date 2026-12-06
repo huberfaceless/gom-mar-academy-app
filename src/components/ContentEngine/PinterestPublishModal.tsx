@@ -1,3 +1,4 @@
+import { calendarDate } from '../../utils/publicationCalendar';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -181,6 +182,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
         pinterestBoardId: selectedBoardId,
         board: boards.find(board => board.id === selectedBoardId)?.name || pin.board,
         status: 'published',
+        publishedAt: calendarDate(res.publishedPin.created_at),
         publishedPinId: res.publishedPin.id,
         publishedUrl: res.publishedPin.pin_url,
       });

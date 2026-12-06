@@ -1,3 +1,4 @@
+import { createPublicationCalendarStore, CalendarInputError } from './server/publicationCalendarAdmin';
 import { registerKeywordPlannerRoutes } from './server/keywordPlannerRoutes.js';
 import { registerSearchConsoleRoutes } from './server/searchConsoleRoutes.js';
 import { searchCompetitorPins } from './server/pinterestCompetitorSearch.js';
@@ -3598,6 +3599,32 @@ Antworte mit einem reinen JSON-Objekt:
       }
     },
   );
+
+  const publicationCalendar = createPublicationCalendarStore(FIREBASE_PROJECT_ID);
+  const calendarFailure = (res: Response, error: unknown) => {
+    res.status(error instanceof CalendarInputError ? error.status : 503).json({ error: error instanceof CalendarInputError ? error.message : 'Der Veröffentlichungskalender konnte nicht mit der Cloud abgeglichen werden. Bitte erneut versuchen.' });
+  };
+  app.get('/api/publication-calendar', requireVerifiedMember, requireProMember, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const member = (req as FirebaseRequest).firebaseUser!;
+    try { res.json(await publicationCalendar.list(member.sub, isAcademyAdminToken(member))); }
+    catch (error) { calendarFailure(res, error); }
+  });
+  app.post('/api/publication-calendar/manual', requireVerifiedMember, requireProMember, async (req, res) => {
+    const member = (req as FirebaseRequest).firebaseUser!;
+    try { await publicationCalendar.add(member.sub, req.body, isAcademyAdminToken(member)); res.status(201).json({ success: true }); }
+    catch (error) { calendarFailure(res, error); }
+  });
+  app.delete('/api/publication-calendar/manual/:id', requireVerifiedMember, requireProMember, async (req, res) => {
+    try { await publicationCalendar.remove((req as FirebaseRequest).firebaseUser!.sub, String(req.params.id)); res.json({ success: true }); }
+    catch (error) { calendarFailure(res, error); }
+  });
+  app.get('/api/publication-calendar/images/:id', requireVerifiedMember, requireProMember, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const member = (req as FirebaseRequest).firebaseUser!;
+    try { res.json({ image: await publicationCalendar.image(member.sub, String(req.params.id), isAcademyAdminToken(member)) }); }
+    catch (error) { calendarFailure(res, error); }
+  });
 
   app.post('/api/publishing/jobs/:jobId/retry', requireVerifiedMember, requireProMember, async (req, res) => {
     const member = (req as FirebaseRequest).firebaseUser!;

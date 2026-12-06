@@ -6,7 +6,7 @@ import { WordPressDraftPanel } from './WordPressDraftPanel';
 export function WordPressPublishingDialog({ contentId, siteUrl, onEditProject, categorySlug, hasArticle, onSave, onPublished, onClose }: {
   contentId: string; siteUrl: string; onEditProject: () => void; categorySlug?: string; hasArticle: boolean;
   onSave: (category: string) => Promise<boolean>;
-  onPublished: (url: string) => Promise<void>; onClose: () => void;
+  onPublished: (url: string, publishedAt?: string) => Promise<void>; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { hubText } = useContentHubCopy();

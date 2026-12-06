@@ -1,3 +1,4 @@
+import { calendarDate } from '../src/utils/publicationCalendar';
 import { wordpressSiteOrigin, GOMO_WORDPRESS_ORIGIN } from '../src/utils/wordpressSites';
 import { verifyBlogReferences } from './blogReferences.js';
 import { isWordPressImageUrl } from '../src/utils/blogReferences.js';
@@ -59,6 +60,7 @@ const store: WordPressStore = {
 const connectionCollection = 'academyWordPressConnections';
 const draftCollection = 'academyWordPressDrafts';
 export const BLOGPOSTING_META_KEY = '_gommar_academy_blogposting';
+export const wordPressPublishedAt = (post: Record<string, any>) => typeof post.date_gmt === 'string' ? calendarDate(post.date_gmt.endsWith('Z') ? post.date_gmt : `${post.date_gmt}Z`) : undefined;
 const keyFor = (...values: string[]) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 const headingText = (children: React.ReactNode): string => React.Children.toArray(children).map(child =>
   typeof child === 'string' || typeof child === 'number' ? String(child)
@@ -159,10 +161,10 @@ export function createWordPressDraftService(storage = store, request: typeof fet
     if (record.value.expectedSchema === true && post.meta?.[BLOGPOSTING_META_KEY] !== true) throw new Error('Die BlogPosting-Einstellung konnte nicht bestätigt werden. Bitte WordPress prüfen.');
     if (post.id !== record.value.postId || post.status !== 'publish' || !record.value.expectedMeta || !wordpressSeoKeys(record.value.seoProvider || 'rank-math').every(key => typeof record.value.expectedMeta[key] === 'string' && post.meta?.[key] === record.value.expectedMeta[key])) throw new Error('Die Veröffentlichung ist noch nicht eindeutig bestätigt. Bitte WordPress prüfen und den Status erneut laden.');
     const publishedUrl = publicationUrl(post.link);
-    const value = { ...record.value, state: 'confirmed', postStatus: 'publish', publishedUrl, seoStatus: 'saved', updatedAt: new Date().toISOString() };
+    const value = { ...record.value, state: 'confirmed', postStatus: 'publish', publishedUrl, publishedAt: wordPressPublishedAt(post) || record.value.publishedAt, seoStatus: 'saved', updatedAt: new Date().toISOString() };
     try { await storage.write(draftCollection, mappingId(uid, contentId), value, record.version); }
     catch (error) { const latest = await storage.read(draftCollection, mappingId(uid, contentId)); if (latest?.value.postId !== post.id || latest.value.postStatus !== 'publish') throw error; }
-    return { postId: post.id, status: 'publish', publishedUrl, seoStatus: 'saved', editUrl: `${siteOrigin}/wp-admin/post.php?post=${post.id}&action=edit` };
+    return { postId: post.id, status: 'publish', publishedUrl, publishedAt: value.publishedAt, seoStatus: 'saved', editUrl: `${siteOrigin}/wp-admin/post.php?post=${post.id}&action=edit` };
   };
   const seoCapabilities = async (credential: string) => {
     const schema = await wp('posts', credential, { method: 'OPTIONS' });
@@ -232,7 +234,7 @@ export function createWordPressDraftService(storage = store, request: typeof fet
       }
       return { configured: secret().trim().length >= 32, connected: Boolean(connection), siteUrl: siteOrigin, seoProvider,
         draft: draft ? { state: draft.value.state, postId: draft.value.postId || null,
-          seoProvider: draft.value.seoProvider || 'rank-math', postStatus: draft.value.postStatus || 'draft', publishedUrl: draft.value.publishedUrl || null, seoStatus: draft.value.seoStatus || null, slug: draft.value.slug || null, editUrl: draft.value.postId ? `${siteOrigin}/wp-admin/post.php?post=${draft.value.postId}&action=edit` : null } : null };
+          seoProvider: draft.value.seoProvider || 'rank-math', postStatus: draft.value.postStatus || 'draft', publishedUrl: draft.value.publishedUrl || null, publishedAt: draft.value.publishedAt || null, seoStatus: draft.value.seoStatus || null, slug: draft.value.slug || null, editUrl: draft.value.postId ? `${siteOrigin}/wp-admin/post.php?post=${draft.value.postId}&action=edit` : null } : null };
     },
     async connect(uid: string, contentId: string, username: unknown, password: unknown) {
       const { key } = await projectFor(uid, contentId);
@@ -267,7 +269,7 @@ export function createWordPressDraftService(storage = store, request: typeof fet
       if (postId) {
         const current = await wp(`posts/${postId}?context=edit`, credential);
         currentFeatured = current.featured_media || 0;
-        if (publishNow && current.status === 'publish' && previous?.value.postStatus === 'publish') return { postId, status: 'publish', seoStatus: previous.value.seoStatus, publishedUrl: publicationUrl(current.link), editUrl: `${siteOrigin}/wp-admin/post.php?post=${postId}&action=edit` };
+        if (publishNow && current.status === 'publish' && previous?.value.postStatus === 'publish') return { postId, status: 'publish', seoStatus: previous.value.seoStatus, publishedUrl: publicationUrl(current.link), publishedAt: wordPressPublishedAt(current) || previous?.value.publishedAt, editUrl: `${siteOrigin}/wp-admin/post.php?post=${postId}&action=edit` };
         if (current.status !== 'draft') throw new Error('Der WordPress-Beitrag ist kein Entwurf mehr. Änderungen bitte direkt in WordPress vornehmen.');
       }
       const categories = await categoriesFor(credential);

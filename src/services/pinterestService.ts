@@ -102,7 +102,7 @@ export const pinterestService = {
     boardId: string,
     imageBase64?: string,
     environment: PinterestEnvironment = 'production'
-  ): Promise<{ success: boolean; publishedPin?: { id: string; pin_url: string; title: string }; environment?: PinterestEnvironment; error?: string }> {
+  ): Promise<{ success: boolean; publishedPin?: { id: string; pin_url: string; title: string; created_at?: string }; environment?: PinterestEnvironment; error?: string }> {
     try {
       const res = await authenticatedFetch('/api/pinterest/publish-pin', {
         method: 'POST',

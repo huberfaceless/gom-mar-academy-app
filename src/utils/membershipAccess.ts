@@ -6,7 +6,7 @@ const TIER_RANK: Record<AcademyTier, number> = {
   PREMIUM: 2,
 };
 
-const PRO_VIEWS = new Set(['email', 'toolbox', 'contentEngine']);
+const PRO_VIEWS = new Set(['email', 'toolbox', 'contentEngine', 'publicationCalendar']);
 const ADMIN_VIEWS = new Set(['admin']);
 
 export const normalizeAcademyTier = (value: unknown): AcademyTier => (

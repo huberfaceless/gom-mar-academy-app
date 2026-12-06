@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { SidebarTooltip } from './SidebarTooltip';
-import { LayoutDashboard, GraduationCap, Mail, Wrench, Trophy, User, Settings, MessageCircle, ChevronRight, Globe, ShieldCheck, Layers, Lock, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, GraduationCap, Mail, Wrench, Trophy, User, Settings, MessageCircle, ChevronRight, Globe, ShieldCheck, Layers, Lock, PanelLeftClose, PanelLeftOpen, CalendarDays, type LucideIcon } from 'lucide-react';
 import gommarLogo from '../assets/images/gommar_logo.jpg';
 import type { AcademyTier, UserRole } from '../types';
 import { useLanguage } from '../context/LanguageContext';
@@ -49,6 +49,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, badge: 'Home' },
     { id: 'academy', label: t('nav.academy'), icon: GraduationCap, badge: `${completedTasksCount}/${totalTasksCount}` },
     { id: 'contentEngine', label: t('nav.contentHub'), icon: Layers, highlight: true, badge: 'PRO' },
+    { id: 'publicationCalendar', label: t('nav.publicationCalendar'), icon: CalendarDays },
     { id: 'email', label: t('nav.email'), icon: Mail },
     { id: 'toolbox', label: t('nav.toolbox'), icon: Wrench, badge: t('nav.ai') },
     { id: 'landing', label: t('nav.funnel'), icon: Globe, badge: 'Opt-In' },
