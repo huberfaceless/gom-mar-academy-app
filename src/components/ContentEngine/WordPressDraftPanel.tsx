@@ -11,7 +11,7 @@ const api = async (id: string, action: string, init: RequestInit = {}) => {
   if (!response.ok) throw new Error(data.error || 'WordPress-Anfrage fehlgeschlagen.');
   return data;
 };
-export const WordPressDraftPanel: React.FC<{ connectionOnly?: boolean; contentId: string; savedCategorySlug?: string; onPublished?: (url: string) => Promise<void>; onSave: (categorySlug: string) => Promise<boolean> }> = ({ contentId, savedCategorySlug, onSave, onPublished, connectionOnly = false }) => {
+export const WordPressDraftPanel: React.FC<{ connectionOnly?: boolean; contentId: string; savedCategorySlug?: string; onPublished?: (url: string, publishedAt?: string) => Promise<void>; onSave: (categorySlug: string) => Promise<boolean> }> = ({ contentId, savedCategorySlug, onSave, onPublished, connectionOnly = false }) => {
   const { hubText } = useContentHubCopy();
   const [status, setStatus] = useState<Status | null>(null);
   const [categories, setCategories] = useState<WordPressCategory[]>([]);
@@ -99,7 +99,7 @@ export const WordPressDraftPanel: React.FC<{ connectionOnly?: boolean; contentId
       if (!validCategory) throw new Error(hubText('Bitte eine Kategorie auswählen.'));
       if (!await onSave(categorySlug)) throw new Error(hubText('Bitte den Artikel zuerst erfolgreich in der Cloud speichern.'));
       const result = await api(contentId, publishNow ? 'publish' : 'draft', { method: 'POST' });
-      if (result.status === 'publish') { await onPublished?.(result.publishedUrl); setNotice(hubText('Der Artikel ist auf gomo-marketing.at veröffentlicht. SEO-Daten wurden bestätigt.')); return; }
+      if (result.status === 'publish') { await onPublished?.(result.publishedUrl, result.publishedAt); setNotice(hubText('Der Artikel ist auf gomo-marketing.at veröffentlicht. SEO-Daten wurden bestätigt.')); return; }
       setNotice(hubText('Der Artikel wurde als WordPress-Entwurf gespeichert. Bitte in WordPress prüfen und dort veröffentlichen.'));
     } catch (error) { setError(error instanceof Error ? error.message : hubText('WordPress-Anfrage fehlgeschlagen.')); }
     finally { try { await refresh(); } catch { /* Keep the original result visible. */ } setBusy(false); }

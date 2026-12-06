@@ -77,6 +77,7 @@ export interface ContentBrief {
 }
 
 export interface BlogArticle {
+  publishedAt?: string;
   longTailKeywords?: string[];
   referenceCheck?: 'checked' | 'unavailable' | 'disabled';
   wordpressSlug?: string;
@@ -109,6 +110,7 @@ export type PinTemplateStyle =
 export type PinColorTheme = 'emerald' | 'teal' | 'coral' | 'amber' | 'berry' | 'dark' | 'ocean';
 
 export interface PinterestPin {
+  publishedAt?: string;
   design?: import('../utils/pinterestDesign').PinDesign;
   designAnalysisAt?: string;
   longTailKeywords?: string[];

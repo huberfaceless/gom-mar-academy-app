@@ -184,6 +184,9 @@ jobs:
       - name: Veröffentlichungswarteschlange pruefen
         run: bun run audit:publishing-persistence
 
+      - name: Projektuebergreifenden Veröffentlichungskalender pruefen
+        run: TZ=Europe/Vienna bun scripts/auditPublicationCalendar.ts
+
       - name: Aktuelle Publishing-Mitgliedsrechte pruefen
         run: bun scripts/auditPublishingAccess.ts
 

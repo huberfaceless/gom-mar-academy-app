@@ -51,6 +51,7 @@ const ProgressView = lazy(() => import('./components/ProgressView').then((module
 const ProfileView = lazy(() => import('./components/ProfileView').then((module) => ({ default: module.ProfileView })));
 const SettingsView = lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
 const PublicLandingView = lazy(() => import('./components/PublicLandingView').then((module) => ({ default: module.PublicLandingView })));
+const PublicationCalendarView = lazy(() => import('./components/PublicationCalendarView').then(module => ({ default: module.PublicationCalendarView })));
 const ContentEngineView = lazy(() => import('./components/ContentEngine/ContentEngineView').then((module) => ({ default: module.ContentEngineView })));
 
 function ViewLoadingFallback() {
@@ -229,7 +230,7 @@ export default function App() {
     if (firebaseUser) {
       setResolvedMembershipUid(null);
       setActiveView((currentView) => (
-        currentView === 'admin' || currentView === 'contentEngine' ? 'dashboard' : currentView
+        currentView === 'admin' || currentView === 'contentEngine' || currentView === 'publicationCalendar' ? 'dashboard' : currentView
       ));
       setUser((prev) => ({
         ...prev,
@@ -302,7 +303,7 @@ export default function App() {
     } else {
       setResolvedMembershipUid(null);
       setActiveView((currentView) => (
-        currentView === 'admin' || currentView === 'contentEngine' ? 'dashboard' : currentView
+        currentView === 'admin' || currentView === 'contentEngine' || currentView === 'publicationCalendar' ? 'dashboard' : currentView
       ));
       setUser((prev) => {
         const updated: UserProfile = {
@@ -655,6 +656,8 @@ export default function App() {
           {activeView === 'contentEngine' && canAccessView('contentEngine', user.tier, user.role) && (
             <ContentEngineView isAdmin={user.role === 'admin'} onEmailCampaignImported={setCampaigns} />
           )}
+
+          {activeView === 'publicationCalendar' && canAccessView('publicationCalendar', user.tier, user.role) && <PublicationCalendarView key={firebaseUser?.uid} />}
 
           {activeView === 'admin' && user.role === 'admin' && (
             <AdminDashboardView

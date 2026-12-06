@@ -277,7 +277,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
     if (!response.ok || result.status !== 'publish' || !result.publishedUrl) throw new Error(result.error || 'Die Veröffentlichung konnte nicht bestätigt werden.');
     const latest = latestContentProjectRef.current;
     const current = latest?.id === project.id ? latest : project;
-    const published: CentralContentProject = { ...current, targetUrl: result.publishedUrl, projectSettings: { ...current.projectSettings, defaultTargetUrl: result.publishedUrl }, blogArticle: { ...current.blogArticle!, status: 'published', publishedUrl: result.publishedUrl } };
+    const published: CentralContentProject = { ...current, targetUrl: result.publishedUrl, projectSettings: { ...current.projectSettings, defaultTargetUrl: result.publishedUrl }, blogArticle: { ...current.blogArticle!, publishedAt: result.publishedAt || current.blogArticle?.publishedAt, status: 'published', publishedUrl: result.publishedUrl } };
     if (!await handleUpdateActiveProject(published)) throw new Error('Der Artikel ist in WordPress veröffentlicht. Der Academy-Status konnte nicht gespeichert werden. Bitte WordPress-Status prüfen.');
     setSaveNotice(hubText('Der Artikel ist auf gomo-marketing.at veröffentlicht. SEO-Daten wurden bestätigt.'));
     return published;
@@ -1109,10 +1109,10 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
           if (!current || current.id !== wordpressContentId || !current.blogArticle) return false;
           return handleUpdateActiveProject({ ...current, blogArticle: { ...current.blogArticle, wordpressCategorySlug: categorySlug } });
         }}
-        onPublished={async (url) => {
+        onPublished={async (url, publishedAt) => {
           const current = latestContentProjectRef.current;
           if (!current || current.id !== wordpressContentId || !current.blogArticle) return;
-          if (!await handleUpdateActiveProject({ ...current, targetUrl: url, projectSettings: { ...current.projectSettings, defaultTargetUrl: url }, blogArticle: { ...current.blogArticle, status: 'published', publishedUrl: url } })) throw new Error('Veröffentlicht, aber Academy-Status konnte nicht gespeichert werden.');
+          if (!await handleUpdateActiveProject({ ...current, targetUrl: url, projectSettings: { ...current.projectSettings, defaultTargetUrl: url }, blogArticle: { ...current.blogArticle, publishedAt: publishedAt || current.blogArticle.publishedAt, status: 'published', publishedUrl: url } })) throw new Error('Veröffentlicht, aber Academy-Status konnte nicht gespeichert werden.');
         }} />}
 
       {contentGenerationRequest && (
