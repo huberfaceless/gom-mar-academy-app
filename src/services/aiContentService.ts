@@ -22,7 +22,8 @@ export class AIContentService {
     customAngle?: string,
     targetUrl?: string,
     cta?: string,
-    sourceArticle?: import('../utils/articleCampaign').CampaignArticle
+    sourceArticle?: import('../utils/articleCampaign').CampaignArticle,
+    researchDraft?: ContentBrief
   ): Promise<{ brief: ContentBrief; rawText?: string }> {
     const response = await authenticatedFetch('/api/content-engine/brief', {
       method: 'POST',
@@ -32,6 +33,13 @@ export class AIContentService {
         projectSettings,
         customAngle,
         sourceArticle,
+        researchDraft: researchDraft && {
+          mainKeyword: researchDraft.mainKeyword,
+          longTailKeywords: researchDraft.longTailKeywords,
+          searchConsoleReport: researchDraft.searchConsoleReport,
+          keywordPlannerReport: researchDraft.keywordPlannerReport,
+          competitorResearch: researchDraft.competitorResearch,
+        },
         targetUrl: resolvePinterestTargetUrl(targetUrl, projectSettings.defaultTargetUrl),
         cta: cta || projectSettings.defaultCta,
       }),
@@ -47,7 +55,17 @@ export class AIContentService {
       throw new Error('Ungültiges Antwortformat vom Server erhalten.');
     }
 
-    return { brief: { ...data.brief, longTailKeywords: normalizeLongTailKeywords(data.brief.longTailKeywords) }, rawText: data.raw };
+    return { brief: {
+      ...data.brief,
+      ...(researchDraft ? {
+        needsResearchReview: false,
+        mainKeyword: researchDraft.mainKeyword.trim(),
+        ...(researchDraft.searchConsoleReport ? { searchConsoleReport: researchDraft.searchConsoleReport } : {}),
+        ...(researchDraft.keywordPlannerReport ? { keywordPlannerReport: researchDraft.keywordPlannerReport } : {}),
+        ...(researchDraft.researchAngle ? { researchAngle: researchDraft.researchAngle } : {}),
+      } : {}),
+      longTailKeywords: normalizeLongTailKeywords(researchDraft?.longTailKeywords ?? (researchDraft ? [] : data.brief.longTailKeywords)),
+    }, rawText: data.raw };
   }
 
   /**

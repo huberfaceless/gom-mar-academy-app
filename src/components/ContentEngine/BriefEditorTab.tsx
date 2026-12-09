@@ -1,17 +1,15 @@
+import { CompetitorResearchPanel } from './CompetitorResearchPanel';
 import { KeywordPlannerPanel } from './KeywordPlannerPanel';
 import { SearchConsoleKeywordsPanel } from './SearchConsoleKeywordsPanel';
 import { LongTailKeywordsPanel } from './LongTailKeywordsPanel';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
 import React from 'react';
 import { 
-  FileText, 
   Target, 
   Search, 
   ListTree, 
   HelpCircle, 
   Link2, 
-  Sparkles, 
-  CheckCircle2, 
   Copy,
   Check
 } from 'lucide-react';
@@ -22,7 +20,10 @@ interface BriefEditorTabProps {
   brief: ContentBrief;
   onChange: (updatedBrief: ContentBrief) => unknown;
   onGenerateBlog: () => void;
-  isGeneratingBlog: boolean;
+  needsResearchReview: boolean;
+  onFinalizeBrief: () => void;
+  onGenerateAll: () => void;
+  busy: boolean;
 }
 
 export const BriefEditorTab: React.FC<BriefEditorTabProps> = ({
@@ -30,9 +31,12 @@ export const BriefEditorTab: React.FC<BriefEditorTabProps> = ({
   projectSettings,
   onChange,
   onGenerateBlog,
-  isGeneratingBlog,
+  needsResearchReview,
+  onFinalizeBrief,
+  onGenerateAll,
+  busy,
 }) => {
-  const { language, hubText } = useContentHubCopy();
+  const { hubText } = useContentHubCopy();
   const [copied, setCopied] = React.useState(false);
 
   const handleCopyJson = () => {
@@ -47,7 +51,7 @@ export const BriefEditorTab: React.FC<BriefEditorTabProps> = ({
       <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/5 p-5 rounded-2xl border border-emerald-200/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">{hubText("Content Brief fertig")}</span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">{hubText(needsResearchReview ? "Briefing-Entwurf" : "Content Brief fertig")}</span>
             <span className="text-xs text-slate-500">{hubText("Fundament für Blog, Pinterest & YouTube")}</span>
           </div>
           <h3 className="text-lg font-extrabold text-slate-900 mt-1">
@@ -67,18 +71,10 @@ export const BriefEditorTab: React.FC<BriefEditorTabProps> = ({
             <span>{copied ? hubText("Kopiert") : hubText("JSON kopieren")}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onGenerateBlog}
-            disabled={isGeneratingBlog}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20 flex items-center gap-2 disabled:opacity-50"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{isGeneratingBlog ? hubText("Generiere Blogartikel...") : hubText("Nächster Schritt: Blogartikel erzeugen")}</span>
-          </button>
         </div>
       </div>
 
+      {brief.competitorResearch && <CompetitorResearchPanel report={brief.competitorResearch} />}
       {projectSettings && <SearchConsoleKeywordsPanel project={projectSettings} brief={brief} onChange={onChange} />}
       {projectSettings && <KeywordPlannerPanel project={projectSettings} brief={brief} onChange={onChange} />}
       <LongTailKeywordsPanel keywordPlannerReport={brief.keywordPlannerReport} searchConsoleReport={brief.searchConsoleReport} value={brief.longTailKeywords} topic={brief.suggestedTitle || brief.h1 || brief.mainKeyword}
@@ -243,6 +239,25 @@ export const BriefEditorTab: React.FC<BriefEditorTabProps> = ({
             </div>
           )}
         </div>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {needsResearchReview ? (
+          <button type="button" onClick={onFinalizeBrief} disabled={busy}
+            className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            {hubText("Recherche ins Briefing übernehmen")}
+          </button>
+        ) : (
+          <>
+            <button type="button" onClick={onGenerateBlog} disabled={busy}
+              className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              {hubText("Nächster Schritt: Blogartikel erzeugen")}
+            </button>
+            <button type="button" onClick={onGenerateAll} disabled={busy}
+              className="rounded-xl border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800 disabled:opacity-50">
+              {hubText("1-Klick Komplett-Set erzeugen")}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
