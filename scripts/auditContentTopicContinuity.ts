@@ -50,8 +50,13 @@ const AIContentService = {
     if (waitForLinks) return new Promise(resolve => { resolveLinks = resolve; });
     return { ...article, contentMarkdown: 'Text mit passenden Links', internalLinking: { state: 'checked', links: [] } };
   },
-  async generateContentBrief(topic: string) { requests.push({ kind: 'brief', topic }); return { brief: { h1: topic } }; },
-  async generateBlogArticle(topic: string) { requests.push({ kind: 'blog', topic }); return { title: topic }; },
+  async generateContentBrief(topic: string, _settings: unknown, _angle?: string, _url?: string, _cta?: string, _source?: unknown, draft?: any) {
+    requests.push({ kind: 'brief', topic });
+    return { brief: { mainKeyword: topic, ...draft, h1: draft?.mainKeyword || topic, needsResearchReview: false } };
+  },
+  async generateBlogArticle(topic: string, brief: any) { requests.push({ kind: 'blog', topic }); return { title: brief.h1 }; },
+  async generateYouTubeScript() { return { title: 'Video' }; },
+  async generateYouTubeShorts() { return []; },
   async generatePinterestPins(topic: string) { requests.push({ kind: 'pinterest', topic }); return [{ id: 'model-pin', title: topic, angle: 'solution', status: 'ai_generated' }]; },
 };
 const context = vm.createContext({ campaignSourcePrompt, contentLanguageInstruction, recommendationLabel, exports: {}, console, require(name: string) {
@@ -173,6 +178,26 @@ publicationEvents.length = 0; cloudFails = false; publicationFails = false; sett
 component('BlogArticleLibrary').props.onCreate(); render();
 component('AffiliateLinkModal').props.onConfirm(null, 'Automatik bewusst ausgeschaltet'); await new Promise(setImmediate); render();
 assert.deepEqual(publicationEvents.map(e => e.kind), ['save'], 'Explicit opt-out prevents publication');
+
+const newTopic = 'Nebenverdienst mit einem Blog';
+input().props.onChange({ target: { value: newTopic } }); render();
+const startResearch = find(n => n.type === 'button' && JSON.stringify(n.props.children).includes('Recherche starten'), tree);
+await startResearch.props.onClick(); render();
+assert.equal(component('BriefEditorTab').props.needsResearchReview, true);
+const briefCount = requests.filter(request => request.kind === 'brief').length;
+component('BriefEditorTab').props.onGenerateAll(); render();
+assert.equal(find(n => n.type?.name === 'AffiliateLinkModal', tree), undefined);
+const researchedKeyword = 'Nebenverdienst ab 50 mit einem Blog';
+const draft = component('BriefEditorTab').props.brief;
+await component('BriefEditorTab').props.onChange({ ...draft, mainKeyword: researchedKeyword }); render();
+await component('BriefEditorTab').props.onFinalizeBrief(); render();
+assert.equal(component('BriefEditorTab').props.needsResearchReview, false);
+assert.equal(component('BriefEditorTab').props.brief.h1, researchedKeyword);
+component('BriefEditorTab').props.onGenerateAll(); render();
+component('AffiliateLinkModal').props.onConfirm(null); await new Promise(setImmediate); render();
+assert.equal(requests.filter(request => request.kind === 'brief').length, briefCount + 1);
+assert.ok(saved.some(project => project.topic === newTopic && project.blogArticle?.title === researchedKeyword));
+console.log('Das Komplett-Set verwendet das aktualisierte Briefing mit dem gewählten Hauptkeyword.');
 
 // The admin opens a separate, unsaved WeAreReal preset instead of overwriting a project.
 signedIn = true; render();

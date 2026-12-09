@@ -1,3 +1,4 @@
+import { briefKeywordResearchPrompt, socialBriefPrompt } from '../server/briefKeywordResearch';
 import { pinDesignPrompt } from '../src/utils/pinterestDesign';
 import { normalizeLongTailKeywords, longTailKeywordPrompt } from '../src/utils/longTailKeywords';
 import { researchBeforeBrief } from '../server/competitorResearch';
@@ -46,7 +47,7 @@ let handler: (req: any, res: any) => Promise<void>;
 let modelReply: any = { pins: Array.from({ length: 5 }, () => ({ title: 'Test', targetUrl: 'https://invented.example/' })) };
 let lastPrompt = '';
 let aiCalls = 0; let credentialCalls = 0; let platformCalls = 0; let sent: any;
-const context = vm.createContext({ pinDesignPrompt, normalizeLongTailKeywords, longTailKeywordPrompt, researchBeforeBrief, editorialStrategyPrompt, campaignSourcePrompt, contentLanguageInstruction, recommendationLabel,
+const context = vm.createContext({ briefKeywordResearchPrompt, socialBriefPrompt, pinDesignPrompt, normalizeLongTailKeywords, longTailKeywordPrompt, researchBeforeBrief, editorialStrategyPrompt, campaignSourcePrompt, contentLanguageInstruction, recommendationLabel,
   app: { post: (_path: string, ...args: any[]) => { handler = args.at(-1); } }, requireVerifiedMember: [], requireProMember: () => {}, requireContentProjectAccess: () => {},
   resolvePinterestTargetUrl, pinterestApiBase, FIREBASE_PROJECT_ID: 'test',
   loadPinterestAccessToken: async () => { credentialCalls++; return 'isolated-test-token'; },

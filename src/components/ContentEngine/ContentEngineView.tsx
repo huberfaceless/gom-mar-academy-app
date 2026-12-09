@@ -8,7 +8,6 @@ import type { Campaign } from '../../types';
 import { EmailGeneratorTab } from './EmailGeneratorTab';
 import { automaticWordPressPublication, wordpressSiteOrigin } from '../../utils/wordpressSites';
 import { authenticatedFetch as wordpressFetch } from '../../services/authenticatedFetch';
-import { CompetitorResearchPanel } from './CompetitorResearchPanel';
 import { resolveEditorialStrategy } from '../../utils/editorialStrategy';
 import { ArticleCampaignModal } from './ArticleCampaignModal';
 import { createArticleCampaign, attachCampaignSource, type CampaignArticle } from '../../utils/articleCampaign';
@@ -41,7 +40,6 @@ import {
 import { 
   ProjectSettings, 
   CentralContentProject, 
-  ContentBrief, 
   BlogArticle, 
   PinterestPin, 
   YouTubeVideoData, 
@@ -130,7 +128,7 @@ const getSuggestedTopics = (project: ProjectSettings, hubText: (source: string, 
 
 type ContentGenerationRequest =
   | { kind: 'blog' | 'pinterest' | 'instagram' | 'youtube'; project: CentralContentProject }
-  | { kind: 'all'; topic: string; settings: ProjectSettings; angle: string }
+  | { kind: 'all'; project: CentralContentProject }
   | { kind: 'new-blog'; settings: ProjectSettings };
 
 export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImported?: (campaigns: Campaign[]) => void }> = ({ isAdmin = false, onEmailCampaignImported }) => {
@@ -223,6 +221,9 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
   const { scopedProjects, activeProject: activeContentProject } = selectContentProjectScope(
     contentProjects.filter(project => canUseContentProject(project.projectSettings, isAdmin)), activeProjectSettings.id, selectedContentProject?.id,
   );
+  const activeBrief = activeContentProject?.contentBrief;
+  const needsResearchReview = activeBrief?.needsResearchReview
+    ?? Boolean(activeBrief?.searchConsoleReport || activeBrief?.keywordPlannerReport);
   const pinterestSourceSettings = activeContentProject?.projectSettings || activeProjectSettings;
   const pinterestRenderRef = useRef({ source: pinterestSourceSettings, isAdmin, settings: isAdmin ? { ...pinterestSourceSettings, pinterestTextPosition: 'bottom-left' as const } : pinterestSourceSettings });
   if (pinterestRenderRef.current.source !== pinterestSourceSettings || pinterestRenderRef.current.isAdmin !== isAdmin) {
@@ -346,7 +347,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
         id: `content_proj_${Date.now()}`,
         topic: finalTopic.trim(),
         projectSettings: activeProjectSettings,
-        contentBrief: brief,
+        contentBrief: { ...brief, needsResearchReview: true, ...(customAngleInput.trim() ? { researchAngle: customAngleInput.trim() } : {}) },
         pinterestPins: [],
         calendarItems: [],
         createdAt: new Date().toISOString(),
@@ -364,6 +365,12 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
 
   // Ask before any blog request; retain the selected project as a snapshot.
   const handleGenerateBlog = () => {
+    if (isBusy) return;
+    if (needsResearchReview) {
+      setActiveTab('brief');
+      setErrorMsg(hubText('Bitte zuerst die Recherche ins Briefing übernehmen.'));
+      return;
+    }
     if (activeContentProject?.contentBrief) setContentGenerationRequest({ kind: 'blog', project: { ...activeContentProject, projectSettings: activeContentProject.campaignSource ? { ...activeProjectSettings, defaultTargetUrl: activeContentProject.campaignSource.url } : activeProjectSettings } });
   };
 
@@ -409,6 +416,11 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
   // 🚀 Generate 5 Pinterest Pins
   const handleGeneratePinterest = (channel: 'pinterest' | 'instagram' = 'pinterest') => {
     if (isBusy) return;
+    if (needsResearchReview) {
+      setActiveTab('brief');
+      setErrorMsg(hubText('Bitte zuerst die Recherche ins Briefing übernehmen.'));
+      return;
+    }
     if (activeContentProject?.contentBrief) setContentGenerationRequest({ kind: channel, project: { ...activeContentProject, projectSettings: activeContentProject.campaignSource ? { ...activeProjectSettings, defaultTargetUrl: activeContentProject.campaignSource.url } : activeProjectSettings } });
   };
 
@@ -439,6 +451,11 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
   // 🚀 Generate YouTube Script & Shorts
   const handleGenerateYouTube = () => {
     if (isBusy) return;
+    if (needsResearchReview) {
+      setActiveTab('brief');
+      setErrorMsg(hubText('Bitte zuerst die Recherche ins Briefing übernehmen.'));
+      return;
+    }
     if (activeContentProject?.contentBrief) setContentGenerationRequest({ kind: 'youtube', project: { ...activeContentProject, projectSettings: activeContentProject.campaignSource ? { ...activeProjectSettings, defaultTargetUrl: activeContentProject.campaignSource.url } : activeProjectSettings } });
   };
 
@@ -509,32 +526,52 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
     } finally { setIsGeneratingAll(false); }
   };
 
-  const handleGenerateAllInOneClick = () => {
-    if (!topicInput.trim()) { setErrorMsg(hubText("Bitte gib ein Thema ein.")); return; }
-    setContentGenerationRequest({ kind: 'all', topic: topicInput.trim(), settings: activeProjectSettings, angle: customAngleInput });
-  };
-
-  // ⚡ 1-Click Multi-Format Automation (Generates Brief + Blog + 5 Pins + YouTube + Shorts in Sequence)
-  const generateAllWithLink = async (request: Extract<ContentGenerationRequest, { kind: 'all' }>, affiliateLink: string | null) => {
-    const { topic, settings, angle } = request;
-    if (!topic) {
-      setErrorMsg(hubText("Bitte gib ein Thema ein."));
+  const handleFinalizeBrief = async () => {
+    const project = activeContentProject;
+    const draft = project?.contentBrief;
+    if (isBusy || !project || !draft || !needsResearchReview) return;
+    if (!draft.mainKeyword.trim()) {
+      setErrorMsg(hubText('Bitte ein Hauptkeyword eingeben.'));
       return;
     }
+    setErrorMsg(null);
+    setIsGeneratingBrief(true);
+    try {
+      const { brief } = await AIContentService.generateContentBrief(
+        project.topic, project.projectSettings, draft.researchAngle,
+        project.campaignSource?.url ?? project.targetUrl, draft.cta, project.campaignSource, draft,
+      );
+      const current = latestContentProjectRef.current;
+      if (current?.id !== project.id || current.contentBrief !== draft) {
+        throw new Error(hubText('Das Briefing wurde inzwischen geändert. Bitte erneut starten.'));
+      }
+      if (!await handleUpdateActiveProject({ ...current, contentBrief: brief })) {
+        if (latestContentProjectRef.current?.contentBrief === brief) await handleUpdateActiveProject(current);
+        throw new Error(hubText('Die Cloud-Speicherung konnte nicht bestätigt werden.'));
+      }
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : hubText('Fehler beim Erstellen des Inhaltsbriefings.'));
+    } finally {
+      setIsGeneratingBrief(false);
+    }
+  };
+
+  const handleGenerateAllInOneClick = () => {
+    if (isBusy || !activeContentProject?.contentBrief || needsResearchReview) return;
+    setContentGenerationRequest({ kind: 'all', project: activeContentProject });
+  };
+
+  const generateAllWithLink = async (request: Extract<ContentGenerationRequest, { kind: 'all' }>, affiliateLink: string | null) => {
+    const project = request.project;
+    const { topic, contentBrief: brief, projectSettings: settings } = project;
+    if (!brief) return;
     setErrorMsg(null);
     setIsGeneratingAll(true);
 
     try {
-      // 1. Brief
-      const { brief } = await AIContentService.generateContentBrief(
-        topic,
-        settings,
-        angle,
-        affiliateLink ?? ''
-      );
-
       const blogArticle = await AIContentService.generateBlogArticle(topic, brief, settings, affiliateLink);
-      let fullProject = createBlogArticleProject(topic, settings, brief, blogArticle, affiliateLink);
+      const hasSocialContent = project.pinterestPins.length || project.youtubeVideo || project.youtubeShorts?.length;
+      let fullProject = createBlogArticleProject(topic, settings, brief, blogArticle, affiliateLink, hasSocialContent ? undefined : project);
       fullProject = await publishSavedBlog(fullProject);
       const destination = fullProject.blogArticle?.publishedUrl || affiliateLink;
       const social = await Promise.allSettled([
@@ -727,9 +764,8 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
         }}
       />
 
-      {(isGeneratingBrief || isGeneratingAll) && resolveEditorialStrategy(activeProjectSettings).competitorResearch &&
+      {isGeneratingBrief && !needsResearchReview && resolveEditorialStrategy(activeProjectSettings).competitorResearch &&
         <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{hubText('Mitbewerber-Recherche und Texterstellung laufen. Das kann einige Minuten dauern.')}</p>}
-      {activeContentProject?.contentBrief?.competitorResearch && <CompetitorResearchPanel report={activeContentProject.contentBrief.competitorResearch} />}
 
       {saveNotice && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm font-semibold text-emerald-800 flex items-center gap-2">
@@ -773,18 +809,9 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
                 className="px-4 sm:px-5 py-3.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all disabled:opacity-50"
               >
                 {isGeneratingBrief ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-emerald-400" />}
-                <span>{hubText("Schritt 1: Briefing")}</span>
+                <span>{hubText("Recherche starten")}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleGenerateAllInOneClick}
-                disabled={isProcessingEmail || isGeneratingAll || isGeneratingBrief}
-                className="px-5 sm:px-6 py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-2xl text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-500/30 flex items-center gap-2 transition-all disabled:opacity-50"
-              >
-                {isGeneratingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-amber-300" />}
-                <span>{hubText("1-Klick Komplett-Set erzeugen")}</span>
-              </button>
             </div>
           </div>
 
@@ -961,13 +988,21 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
               projectSettings={activeContentProject.projectSettings}
               brief={activeContentProject.contentBrief}
               onChange={(updatedBrief) => {
+                const previous = activeContentProject.contentBrief!;
+                const researchChanged = updatedBrief.mainKeyword !== previous.mainKeyword
+                  || updatedBrief.longTailKeywords !== previous.longTailKeywords
+                  || updatedBrief.searchConsoleReport !== previous.searchConsoleReport
+                  || updatedBrief.keywordPlannerReport !== previous.keywordPlannerReport;
                 return handleUpdateActiveProject({
                   ...activeContentProject,
-                  contentBrief: updatedBrief,
+                  contentBrief: researchChanged ? { ...updatedBrief, needsResearchReview: true } : updatedBrief,
                 });
               }}
+              needsResearchReview={needsResearchReview}
+              onFinalizeBrief={handleFinalizeBrief}
               onGenerateBlog={handleGenerateBlog}
-              isGeneratingBlog={isGeneratingBlog}
+              onGenerateAll={handleGenerateAllInOneClick}
+              busy={isBusy}
             />
           )}
 

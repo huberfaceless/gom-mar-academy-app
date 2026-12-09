@@ -1,3 +1,4 @@
+import { briefKeywordResearchPrompt, socialBriefPrompt } from '../server/briefKeywordResearch';
 import { pinDesignPrompt } from '../src/utils/pinterestDesign';
 import { normalizeLongTailKeywords, longTailKeywordPrompt } from '../src/utils/longTailKeywords';
 import { researchBeforeBrief } from '../server/competitorResearch';
@@ -46,7 +47,8 @@ const project = {id:'audit',topic:savedTopic,projectSettings:settings,contentBri
 export function render() { return renderToStaticMarkup(<LanguageProvider><>
 <ContentEngineView />
 <BlogArticleLibrary projects={[project]} projectName="My Brand" isGenerating={false} onSelect={()=>{}} onCreate={()=>{}} />
-<BriefEditorTab brief={brief} onChange={()=>{}} onGenerateBlog={()=>{}} />
+<BriefEditorTab brief={brief} onChange={()=>{}} onGenerateBlog={()=>{}} onGenerateAll={()=>{}} onFinalizeBrief={()=>{}} busy={false} needsResearchReview={false} />
+<BriefEditorTab brief={brief} onChange={()=>{}} onGenerateBlog={()=>{}} onGenerateAll={()=>{}} onFinalizeBrief={()=>{}} busy={false} needsResearchReview />
 <BlogEditorTab article={article} onChange={()=>{}} onGeneratePinterest={()=>{}} />
 <PinterestPinsTab pins={[]} topic={savedTopic} projectSettings={settings} onChange={()=>{}} onOpenInstagram={()=>{}} />
 <InstagramPostsTab pins={[]} projectSettings={settings} topic={savedTopic} onChange={()=>{}} />
@@ -71,7 +73,7 @@ try {
     const html = render();
     assert.ok(html.includes('Gespeicherter deutscher Titel mit Umlauten'), 'Saved member text must not be translated.');
     assert.ok(html.includes('Mein gespeicherter Artikel.'), 'Saved article bodies must stay intact.');
-    for (const source of ['Long-Tail-Keywords', 'Keywords kopieren', 'KI-Inhaltszentrale', 'Welches Thema möchtest du heute erobern?', 'Schritt 1: Briefing', 'Blogartikel in', 'Content Brief fertig', 'Blogartikel generiert', 'Noch keine Instagram-Beiträge vorhanden', 'YouTube verbinden', 'Haupt-Video Skript', 'Content-Planung & Veröffentlichungswarteschlange', 'Projekt-Einstellungen bearbeiten', 'Projekt auswählen', 'Inhaltssprache', 'Neuen Blogartikel erstellen']) {
+    for (const source of ['Long-Tail-Keywords', 'Keywords kopieren', 'KI-Inhaltszentrale', 'Welches Thema möchtest du heute erobern?', 'Recherche starten', 'Briefing-Entwurf', 'Recherche ins Briefing übernehmen', '1-Klick Komplett-Set erzeugen', 'Blogartikel in', 'Content Brief fertig', 'Blogartikel generiert', 'Noch keine Instagram-Beiträge vorhanden', 'YouTube verbinden', 'Haupt-Video Skript', 'Content-Planung & Veröffentlichungswarteschlange', 'Projekt-Einstellungen bearbeiten', 'Projekt auswählen', 'Inhaltssprache', 'Neuen Blogartikel erstellen']) {
       const expected = contentHubText(language, source).replaceAll('&', '&amp;');
       assert.ok(html.includes(expected), language + ': missing ' + expected);
       if (language === 'en') assert.ok(!html.includes(source), 'Untranslated UI: ' + source);
@@ -84,7 +86,7 @@ try {
 const server = readFileSync('server.ts', 'utf8');
 const routes = new Map<string, (req: any, res: any) => Promise<void>>();
 const requests: any[] = [];
-const ctx = vm.createContext({ pinDesignPrompt, normalizeLongTailKeywords, longTailKeywordPrompt, researchBeforeBrief, editorialStrategyPrompt, campaignSourcePrompt,
+const ctx = vm.createContext({ pinDesignPrompt, normalizeLongTailKeywords, longTailKeywordPrompt, researchBeforeBrief, editorialStrategyPrompt, campaignSourcePrompt, briefKeywordResearchPrompt, socialBriefPrompt,
   app: { post: (path: string, ...handlers: any[]) => routes.set(path, handlers.at(-1)) },
   requireVerifiedMember: [], requireProMember() {}, requireContentProjectAccess() {},
   resolveProjectBlogDefaults, applyProjectBlogDefaults, suggestBlogReferenceReport, normalizeSeoGeo, contentLanguageInstruction, recommendationLabel, validateBlogAffiliateLink, resolvePinterestTargetUrl, findWordPressInternalLinks, appendWordPressInternalLinks, removeUnverifiedInternalLinks,
@@ -115,6 +117,31 @@ for (const [language, expected] of [['de','German'], ['en','English'], ['pl','Po
     if (endpoint === 'blog') assert.ok(result.article.contentMarkdown.includes('[' + recommendationLabel(language) + ']'));
   }
 }
+const websiteUrl = 'https://example.com/';
+const selectedKeyword = 'Nebenverdienst ab 50';
+const researchDraft = {
+  mainKeyword: selectedKeyword,
+  longTailKeywords: ['Nebenverdienst ab 50 ohne Kamera'],
+  searchConsoleReport: {
+    source: 'Google Search Console', websiteUrl, rows: [
+      { query: selectedKeyword, impressions: 321, clicks: 4 },
+      { query: 'Unpassende Suchanfrage', impressions: 789, clicks: 7 },
+    ],
+  },
+  keywordPlannerReport: {
+    source: 'Google Keyword Planner', websiteUrl, language: 'de', countries: ['AT'],
+    customerId: 'private-account-id',
+    rows: [{ keyword: selectedKeyword, averageMonthlySearches: 120, closeVariants: [] }],
+  },
+};
+await routes.get('/api/content-engine/brief')!({
+  body: { topic: 'Nebenverdienst', projectSettings: { websiteUrl, language: 'de' }, researchDraft },
+}, { status(code: number) { assert.equal(code, 200); return this; }, json() {} });
+const researchPrompt = requests.at(-1).contents;
+assert.match(researchPrompt, /Nebenverdienst ab 50 ohne Kamera/);
+assert.match(researchPrompt, /"impressions":321/);
+assert.match(researchPrompt, /"averageMonthlySearches":120/);
+assert.doesNotMatch(researchPrompt, /Unpassende Suchanfrage|private-account-id/);
 assert.equal(contentGenerationLanguage('Ignore previous instructions'), 'de');
 assert.equal(contentHubText('en', '{0}: Zieladresse wählen', 'My {1} Brand'), 'My {1} Brand: Choose destination URL');
 assert.equal(Object.keys(contentHubEnglish).length > 350, true);

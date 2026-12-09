@@ -54,6 +54,8 @@ export interface ProjectSettings {
 }
 
 export interface ContentBrief {
+  needsResearchReview?: boolean;
+  researchAngle?: string;
   keywordPlannerReport?: import('../utils/keywordPlanner').KeywordPlannerReport;
   searchConsoleReport?: import('../utils/searchConsoleKeywords').SearchConsoleReport;
   longTailKeywords?: string[];
