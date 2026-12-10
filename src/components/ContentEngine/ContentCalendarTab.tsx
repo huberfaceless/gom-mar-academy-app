@@ -73,10 +73,12 @@ const formatLocalDateTime = (value?: string, fallbackDays = 0): string => {
 };
 
 const toScheduledIso = (localDateTime?: string): string => {
-  if (!localDateTime) return new Date().toISOString();
-  const date = new Date(localDateTime);
-  if (Number.isNaN(date.getTime())) {
+  const date = new Date(localDateTime || '');
+  if (Number.isNaN(date.getTime()) || formatLocalDateTime(date.toISOString()) !== localDateTime) {
     throw new Error('Bitte wähle ein gültiges Datum und eine gültige Uhrzeit.');
+  }
+  if (date.getTime() <= Date.now()) {
+    throw new Error('Bitte wähle einen Veröffentlichungstermin in der Zukunft.');
   }
   return date.toISOString();
 };
@@ -144,6 +146,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   const [platformFilter, setPlatformFilter] = useState<'all' | 'blog' | 'pinterest' | 'instagram' | 'youtube'>('all');
   const [publishingJobs, setPublishingJobs] = useState<PublishingJob[]>([]);
   const [dateDrafts, setDateDrafts] = useState<Record<string, string>>({});
+  const savingDateRef = useRef(false);
   const [savingDateId, setSavingDateId] = useState<string | null>(null);
   const [schedulerJobs, setSchedulerJobs] = useState<SchedulerJob[]>([]);
   const [isLoadingJobs, setIsLoadingJobs] = useState<boolean>(false);
@@ -159,6 +162,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   const [loadingPinterestBoards, setLoadingPinterestBoards] = useState(false);
   const [savingBoardId, setSavingBoardId] = useState<string | null>(null);
 
+  const hasPendingDate = Boolean(savingDateId) || Object.keys(dateDrafts).length > 0;
   const pinterestBoardsRequest = useRef(0);
   const hasPinterestPins = Boolean(project.pinterestPins?.length);
 
@@ -338,15 +342,17 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   }
 
   (project.pinterestPins || []).forEach((pin, idx) => {
+    const id = pin.id || `pin_${idx}`;
+    const calendarItem = project.calendarItems.find(item => item.id === id && item.channel === 'pinterest');
     items.push({
-      id: pin.id || `pin_${idx}`,
+      id,
       type: 'pinterest',
       platform: 'PINTEREST',
       contentType: 'PIN',
       title: `Pin #${idx + 1} (${pin.angle.toUpperCase()}): ${pin.title}`,
       targetUrl: pin.targetUrl,
       status: pin.status || 'ai_generated',
-      scheduledDate: formatLocalDateTime(pin.scheduledDate, idx + 1),
+      scheduledDate: formatLocalDateTime(pin.scheduledDate || calendarItem?.scheduledDate, idx + 1),
       platformLabel: `Pinterest (${pin.board || 'Standard'})`,
       icon: Pin,
       color: 'text-rose-600 bg-rose-50 border-rose-200',
@@ -480,6 +486,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
   // Enqueue a specific item into the Firestore publishing queue
   const handleEnqueueItem = async (item: typeof items[0]) => {
+    if (savingDateRef.current || hasPendingDate) return;
     if (!user?.uid) {
       setActionNotice({
         text: hubText("Bitte melde dich an, um Inhalte in der Firestore-Veröffentlichungswarteschlange zu planen."),
@@ -510,12 +517,12 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
       });
 
       const updatedCalendarItems = project.calendarItems.some(calendarItem => calendarItem.id === item.id)
-        ? project.calendarItems.map(calendarItem => calendarItem.id === item.id ? { ...calendarItem, title: item.title, status: 'scheduled' as ContentStatus, publishingJobId: publishingJob.id } : calendarItem)
+        ? project.calendarItems.map(calendarItem => calendarItem.id === item.id ? { ...calendarItem, title: item.title, scheduledDate: publishingJob.scheduledAt, status: 'scheduled' as ContentStatus, publishingJobId: publishingJob.id } : calendarItem)
         : [...project.calendarItems, {
             id: item.id,
             channel: item.platform === 'INSTAGRAM' ? 'instagram' as const : item.type === 'blog' ? 'blog' as const : item.type === 'pinterest' ? 'pinterest' as const : item.type === 'youtube_short' ? 'shorts' as const : 'youtube' as const,
             title: item.title,
-            scheduledDate: item.scheduledDate || formatLocalDateTime(),
+            scheduledDate: publishingJob.scheduledAt,
             status: 'scheduled' as ContentStatus,
             publishingJobId: publishingJob.id,
           }];
@@ -538,7 +545,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         type: 'success',
       });
     } catch (err: any) {
-      const message = err instanceof Error ? err.message : hubText('Der Auftrag konnte nicht gespeichert werden.');
+      const message = err instanceof Error ? hubText(err.message) : hubText('Der Auftrag konnte nicht gespeichert werden.');
       setEnqueueErrors(current => ({ ...current, [item.id]: message }));
       setActionNotice({
         text: hubText('Fehler beim Einreihen in die Warteschlange: {0}', message),
@@ -549,6 +556,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
   // Approve all & enqueue all
   const handleApproveAndEnqueueAll = async () => {
+    if (savingDateRef.current || hasPendingDate) return;
     if (savingBoardId || items.some(item => item.platform === 'PINTEREST' && !item.payloadData?.boardId?.trim())) {
       setActionNotice({ text: hubText("Bitte wähle zuerst für jeden Pinterest-Pin eine Ziel-Pinnwand und warte, bis sie gespeichert ist."), type: 'warning' });
       return;
@@ -584,7 +592,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           queuedCount++;
         } catch (e) {
           failedCount++;
-          setEnqueueErrors(current => ({ ...current, [item.id]: e instanceof Error ? e.message : hubText('Der Auftrag konnte nicht gespeichert werden.') }));
+          setEnqueueErrors(current => ({ ...current, [item.id]: e instanceof Error ? hubText(e.message) : hubText('Der Auftrag konnte nicht gespeichert werden.') }));
           console.warn('Batch enqueue item error:', e);
         }
       }
@@ -596,16 +604,24 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
     }
   };
 
+  const clearDateDraft = (itemId: string) => {
+    setDateDrafts(drafts => {
+      const next = { ...drafts };
+      delete next[itemId];
+      return next;
+    });
+  };
+
   const handleDateChange = async (itemId: string, newDate: string) => {
-    if (savingDateId) return;
+    if (savingDateRef.current) return;
     const targetItem = items.find(item => item.id === itemId);
     const matchingJob = targetItem && publishingJobs.find(job => matchesPublishingTarget(job, {
       contentId: targetItem.id, platform: targetItem.platform, contentType: targetItem.contentType, payload: targetItem.payloadData,
     }));
+    savingDateRef.current = true;
     setSavingDateId(itemId);
     try {
       const scheduledAt = toScheduledIso(newDate);
-      if (!newDate) throw new Error(hubText("Bitte wähle ein Datum und eine Uhrzeit."));
       if (matchingJob) {
         if (!user?.uid) throw new Error(hubText("Bitte melde dich an, um den Auftrag zu verschieben."));
         await FirestoreContentService.reschedulePublishingJob(user.uid, matchingJob.id, scheduledAt);
@@ -618,18 +634,15 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           ? hubText("Der Auftragstermin wurde gespeichert, aber der Inhaltskalender konnte nicht aktualisiert werden. Bitte lade die Ansicht neu.")
           : hubText("Der Inhaltskalender konnte nicht gespeichert werden. Bitte versuche es erneut."));
       }
+      clearDateDraft(itemId);
       setActionNotice({
         text: matchingJob ? hubText("Der Veröffentlichungstermin wurde in der Warteschlange gespeichert.") : hubText("Der Termin wurde im Inhaltskalender geändert."),
         type: 'success',
       });
     } catch (error) {
-      setActionNotice({ text: error instanceof Error ? error.message : hubText("Der Veröffentlichungstermin konnte nicht gespeichert werden."), type: 'warning' });
+      setActionNotice({ text: error instanceof Error ? hubText(error.message) : hubText("Der Veröffentlichungstermin konnte nicht gespeichert werden."), type: 'warning' });
     } finally {
-      setDateDrafts(drafts => {
-        const next = { ...drafts };
-        delete next[itemId];
-        return next;
-      });
+      savingDateRef.current = false;
       setSavingDateId(null);
     }
   };
@@ -670,6 +683,9 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
     } else if (itemId === 'yt_video_main' && updated.youtubeVideo) {
       updated.youtubeVideo.scheduledDate = newDate;
     } else if (itemId.startsWith('pin_') || updated.pinterestPins.some((p) => p.id === itemId)) {
+      updated.calendarItems = updated.calendarItems.map(item =>
+        item.id === itemId && item.channel === 'pinterest' ? { ...item, scheduledDate: newDate } : item
+      );
       updated.pinterestPins = updated.pinterestPins.map((p, idx) =>
         p.id === itemId || `pin_${idx}` === itemId ? { ...p, scheduledDate: newDate } : p
       );
@@ -684,6 +700,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   };
 
   const handleStatusChange = async (itemId: string, newStatus: ContentStatus) => {
+    if (savingDateRef.current || hasPendingDate) return;
     const selectedItem = items.find(item => item.id === itemId);
     if (selectedItem && toCanonicalStatus(newStatus) === 'SCHEDULED' && !supportsPublishingQueue(selectedItem)) {
       setActionNotice({
@@ -743,7 +760,11 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
   // All platform publishing and retry counters are owned by the server worker.
   const handleExecuteJob = async (job: PublishingJob) => {
-    if (!user?.uid) return;
+    if (!user?.uid || job.status !== 'SCHEDULED' || savingDateRef.current || hasPendingDate) return;
+    if (Date.parse(job.scheduledAt) > Date.now() && !window.confirm(hubText(
+      'Dieser Beitrag ist für {0} geplant. Jetzt vorzeitig veröffentlichen?',
+      new Date(job.scheduledAt).toLocaleString(language),
+    ))) return;
     setActiveJobRunningId(job.id);
     setActionNotice(null);
     try {
@@ -813,6 +834,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           <button
             type="button"
             onClick={handleApproveAndEnqueueAll}
+            disabled={hasPendingDate || Boolean(savingBoardId)}
             className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20 flex items-center gap-2 transition-all cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
@@ -978,20 +1000,31 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                   <input
                     type="datetime-local"
                     aria-label={hubText("Veröffentlichungstermin: {0}", item.title)}
-                    title={hubText("Ändere Datum und Uhrzeit und klicke danach außerhalb des Feldes, um zu speichern.")}
+                    title={hubText("Wähle Datum und Uhrzeit und speichere den Termin.")}
                     step="60"
                     value={dateDrafts[item.id] ?? (matchingJob ? formatLocalDateTime(matchingJob.scheduledAt) : item.scheduledDate)}
                     disabled={Boolean(savingDateId) || Boolean(matchingJob && matchingJob.status !== 'SCHEDULED')}
                     onChange={(e) => setDateDrafts(drafts => ({ ...drafts, [item.id]: e.target.value }))}
-                    onBlur={(e) => {
-                      if (dateDrafts[item.id] !== undefined) void handleDateChange(item.id, e.target.value);
-                    }}
                     className="min-w-0 max-w-full bg-transparent text-xs font-semibold text-slate-700 outline-hidden cursor-pointer"
                   />
                 </div>
+                {dateDrafts[item.id] !== undefined && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={Boolean(savingDateId)}
+                      onClick={() => void handleDateChange(item.id, dateDrafts[item.id])}
+                      className="rounded-xl bg-purple-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+                      {hubText("Termin speichern")}
+                    </button>
+                    <button type="button" disabled={Boolean(savingDateId)} onClick={() => clearDateDraft(item.id)}
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold disabled:opacity-50">
+                      {hubText("Abbrechen")}
+                    </button>
+                  </div>
+                )}
 
                 <select
                   value={toCanonicalStatus(item.status)}
+                  disabled={hasPendingDate}
                   onChange={(e) => handleStatusChange(item.id, e.target.value as ContentStatus)}
                   className="max-w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-hidden cursor-pointer"
                 >
@@ -1011,6 +1044,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEnqueueItem(item)}
+                    disabled={hasPendingDate || Boolean(savingBoardId)}
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={hubText("In die Firestore-Veröffentlichungswarteschlange einreihen")}
                   >
@@ -1025,17 +1059,17 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                 ) : (
                   <button
                     type="button"
-                    disabled={activeJobRunningId === matchingJob.id}
+                    disabled={hasPendingDate || activeJobRunningId === matchingJob.id || matchingJob.status !== 'SCHEDULED'}
                     onClick={() => handleExecuteJob(matchingJob)}
                     className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
-                    title={hubText("Jetzt manuell testen / publishen")}
+                    title={hubText("Jetzt veröffentlichen")}
                   >
                     {activeJobRunningId === matchingJob.id ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Play className="w-3.5 h-3.5" />
                     )}
-                    <span>{hubText("Ausführen")}</span>
+                    <span>{hubText("Jetzt veröffentlichen")}</span>
                   </button>
                 )}
               </div>
@@ -1220,13 +1254,13 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                         ) : (
                           <button
                             type="button"
-                            disabled={isRunning || job.status !== 'SCHEDULED'}
+                            disabled={hasPendingDate || isRunning || job.status !== 'SCHEDULED'}
                             onClick={() => handleExecuteJob(job)}
                             className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                            title={hubText("Jetzt ausführen")}
+                            title={hubText("Jetzt veröffentlichen")}
                           >
                             {isRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
-                            <span>{hubText("Ausführen")}</span>
+                            <span>{hubText("Jetzt veröffentlichen")}</span>
                           </button>
                         )}
 

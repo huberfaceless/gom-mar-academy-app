@@ -149,8 +149,7 @@ export class ServerSchedulerWorker {
 
         // 🔒 2. Scheduling & Timing Checks
         if (job.status === 'SCHEDULED') {
-          // Check scheduled time (UTC ISO comparison)
-          const isTimeDue = !job.scheduledAt || job.scheduledAt <= nowIso;
+          const isTimeDue = Date.parse(job.scheduledAt) <= Date.parse(nowIso);
           // Check retry backoff time
           const isBackoffPassed = !job.nextAttemptAt || job.nextAttemptAt <= nowIso;
 

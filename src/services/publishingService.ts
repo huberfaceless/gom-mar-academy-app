@@ -357,6 +357,12 @@ export class PublishingService {
       throw new Error('Für diesen Inhalt ist die automatische Veröffentlichung noch nicht verfügbar.');
     }
 
+    const scheduledTime = Date.parse(params.scheduledAt);
+    if (!Number.isFinite(scheduledTime) || scheduledTime <= Date.now()) {
+      throw new Error('Bitte wähle einen Veröffentlichungstermin in der Zukunft.');
+    }
+    const scheduledAt = new Date(scheduledTime).toISOString();
+
     const existingJobs = await FirestoreContentService.getPublishingJobs(userId, params.contentProjectId);
     const existingJob = existingJobs.find(job =>
       matchesPublishingTarget(job, params)
@@ -382,7 +388,7 @@ export class PublishingService {
       contentId: params.contentId,
       platform: params.platform,
       contentType: params.contentType,
-      scheduledAt: params.scheduledAt || now,
+      scheduledAt,
       status: 'SCHEDULED',
       attempts: 0,
       maxAttempts: 3,
@@ -396,7 +402,7 @@ export class PublishingService {
       id: schedulerJobId,
       userId,
       publishingJobId: jobId,
-      scheduledAt: params.scheduledAt || now,
+      scheduledAt,
       status: 'PENDING',
       createdAt: now,
       updatedAt: now,
