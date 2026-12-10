@@ -136,6 +136,15 @@ try {
   assert.equal(abortedCalls, 1);
   globalThis.fetch = isolatedFetch;
 
+  for (const scheduledAt of ['2099-12-11T08:00:00.000Z', '', 'invalid']) {
+    reset(); stored = { ...stored, scheduledAt };
+    assert.equal((await api.claimServerPublishingJob('job', 'worker')).reason, 'not_due');
+    assert.equal(writes, 0, 'A future, missing, or invalid date must never claim a publishing job.');
+  }
+  reset(); stored = { ...stored, nextAttemptAt: '2099-12-11T08:00:00.000Z' };
+  assert.equal((await api.claimServerPublishingJob('job', 'worker')).reason, 'not_due');
+  assert.equal(writes, 0);
+
   reset(); stored = { ...stored, status: 'PUBLISHING', lockedAt: new Date().toISOString() };
   assert.equal((await api.claimServerPublishingJob('job', 'other')).reason, 'locked_by_other');
   assert.equal(writes, 0, 'A legacy active lock without explicit expiry must remain effective.');

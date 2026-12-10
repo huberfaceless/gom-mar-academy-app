@@ -185,6 +185,11 @@ export const claimServerPublishingJob = async (
   if (job.status !== 'SCHEDULED') {
     return { success: false, reason: `invalid_status_${job.status}` };
   }
+  // The job may have moved after the scheduler listed it. Check the same version we claim.
+  const nowTime = Date.now();
+  if (!(Date.parse(job.scheduledAt) <= nowTime) || (job.nextAttemptAt && Date.parse(job.nextAttemptAt) > nowTime)) {
+    return { success: false, reason: 'not_due' };
+  }
   const attempts = (job.attempts || 0) + 1;
   if (attempts > (job.maxAttempts || 3)) {
     const failedJob = { ...job, status: 'FAILED' as const, updatedAt: new Date().toISOString() };

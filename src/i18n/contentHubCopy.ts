@@ -3,6 +3,11 @@ import { LanguageCode } from './translations';
 // Only interface copy belongs here. Saved articles, project names and member input
 // are never passed through this dictionary.
 export const contentHubEnglish: Record<string, string> = {
+  "Wähle Datum und Uhrzeit und speichere den Termin.": "Choose a date and time and save the schedule.",
+  "Termin speichern": "Save schedule",
+  "Jetzt veröffentlichen": "Publish now",
+  "Dieser Beitrag ist für {0} geplant. Jetzt vorzeitig veröffentlichen?": "This post is scheduled for {0}. Publish it early now?",
+  "Bitte wähle einen Veröffentlichungstermin in der Zukunft.": "Choose a publication time in the future.",
   "Der Auftrag konnte nicht gespeichert werden.": "The job could not be saved.",
   "Fehler beim Einreihen in die Warteschlange: {0}": "Could not add the job to the queue: {0}",
   "Für WeAreReal passen Motive mit Menschen im Gespräch, gemeinsamem Lernen oder Zusammenarbeit. Wähle ein eigenes Bild oder bereite unter KI-Prompt ein passendes Motiv vor.": "For WeAreReal, choose people in conversation, learning together or collaborating. Select your own image or prepare a suitable motif under AI prompt.",

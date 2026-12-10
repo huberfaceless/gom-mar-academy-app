@@ -384,9 +384,12 @@ const queueBundle = await build({
   } }],
 });
 const { PublishingService: queueService } = await import(`data:text/javascript;base64,${Buffer.from(queueBundle.outputFiles[0].text).toString('base64')}`);
-const pinParams = { projectId: 'project', contentProjectId: 'content', contentId: 'pin', platform: 'PINTEREST', contentType: 'PIN', scheduledAt: newDate };
+const pinParams = { projectId: 'project', contentProjectId: 'content', contentId: 'pin', platform: 'PINTEREST', contentType: 'PIN', scheduledAt: '2099-12-11T08:00:00.000Z' };
 for (const boardId of [undefined, null, '', '   ', 42]) {
   await assert.rejects(queueService.enqueueJob('owner', { ...pinParams, payload: { boardId } }), /Ziel-Pinnwand/);
+}
+for (const scheduledAt of ['', 'invalid', '2000-01-01T00:00:00.000Z']) {
+  await assert.rejects(queueService.enqueueJob('owner', { ...pinParams, scheduledAt, payload: { boardId: 'board-42' } }), /Veröffentlichungstermin in der Zukunft/);
 }
 assert.equal(queueReads, 0);
 assert.equal(queueWrites.length, 0);
@@ -394,6 +397,8 @@ await queueService.enqueueJob('owner', { ...pinParams, payload: { title: 'Testpi
 assert.equal(queueReads, 1);
 assert.equal(queueWrites.length, 2);
 assert.equal(queueWrites[0].payload.boardId, 'board-42');
+assert.equal(queueWrites[0].scheduledAt, pinParams.scheduledAt);
+assert.equal(queueWrites[1].scheduledAt, pinParams.scheduledAt);
 assert.equal(queueWrites[1].publishingJobId, queueWrites[0].id);
 // Browser-upload regression: large embedded images and nested tags must not reach Firestore unchanged.
 const largeImage = 'data:image/png;base64,' + 'A'.repeat(1_100_000);
@@ -468,7 +473,7 @@ try {
 
 
 // A completed upload blocks only that exact YouTube video, never its replacement.
-const youtubeParams = { projectId: 'project', contentProjectId: 'content', contentId: 'yt_video_main', platform: 'YOUTUBE', contentType: 'VIDEO', scheduledAt: newDate, payload: { title: 'New video', metadata: { videoId: 'new-upload' } } };
+const youtubeParams = { projectId: 'project', contentProjectId: 'content', contentId: 'yt_video_main', platform: 'YOUTUBE', contentType: 'VIDEO', scheduledAt: pinParams.scheduledAt, payload: { title: 'New video', metadata: { videoId: 'new-upload' } } };
 const oldYouTubeJob = { ...youtubeParams, id: 'old-job', status: 'PUBLISHED', payload: { title: 'Old video', metadata: { videoId: 'old-upload' } } };
 existingQueueJobs = [oldYouTubeJob];
 const beforeYouTube = queueWrites.length;
@@ -542,3 +547,35 @@ boardEffects[0]();
 assert.equal(boardCalls, 4, 'A signed-out calendar must not request boards.');
 assert.match(calendar.slice(calendar.indexOf("{item.platform === 'PINTEREST' && (")), /onClick=\{\(\) => void loadPinterestBoards\(\)\}/);
 console.log('Kalender-Pinnwände geprüft: automatisches Laden, Fehler, leere Liste, Wiederholung, veraltete Antworten und Laden direkt beim Pin.');
+
+// Exercise the calendar's date conversion and early-publication action.
+let earlyPublishConfirmed = false;
+let manualReschedules = 0;
+const calendarTimingContext = vm.createContext({
+  user: { uid: 'owner' }, hasPendingDate: false, savingDateRef: { current: false }, language: 'de',
+  hubText: (value: string) => value, window: { confirm: () => earlyPublishConfirmed },
+  setActiveJobRunningId() {}, setActionNotice() {}, loadJobs() {},
+  FirestoreContentService: { async reschedulePublishingJob() { manualReschedules++; } },
+});
+const calendarTimingSource = calendar.slice(calendar.indexOf('const formatLocalDateTime'), calendar.indexOf('interface ContentCalendarTabProps'));
+const executeJobStart = calendar.indexOf('  const handleExecuteJob');
+const executeJobSource = calendar.slice(executeJobStart, calendar.indexOf('\n  const ', executeJobStart + 10));
+vm.runInContext(ts.transpileModule(calendarTimingSource + executeJobSource
+  + '\nglobalThis.testTiming = { toScheduledIso, formatLocalDateTime, handleExecuteJob };', {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText, calendarTimingContext);
+const calendarTiming = calendarTimingContext.testTiming;
+assert.equal(calendarTiming.toScheduledIso(calendarTiming.formatLocalDateTime(pinParams.scheduledAt)), pinParams.scheduledAt);
+for (const date of ['', 'invalid', '2099-02-31T12:00', '2000-12-11T09:00']) {
+  assert.throws(() => calendarTiming.toScheduledIso(date), /Datum|Veröffentlichungstermin/);
+}
+const futureJob = { id: 'pin', status: 'SCHEDULED', scheduledAt: pinParams.scheduledAt };
+await calendarTiming.handleExecuteJob(futureJob);
+assert.equal(manualReschedules, 0);
+earlyPublishConfirmed = true;
+await calendarTiming.handleExecuteJob(futureJob);
+assert.equal(manualReschedules, 1);
+calendarTimingContext.hasPendingDate = true;
+await calendarTiming.handleExecuteJob(futureJob);
+assert.equal(manualReschedules, 1);
+console.log('Kalendertermine und Bestätigung vor vorzeitiger Veröffentlichung geprüft.');
