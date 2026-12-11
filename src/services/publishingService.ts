@@ -408,8 +408,7 @@ export class PublishingService {
       updatedAt: now,
     };
 
-    await FirestoreContentService.savePublishingJob(userId, publishingJob);
-    await FirestoreContentService.saveSchedulerJob(userId, schedulerJob);
+    await FirestoreContentService.savePublicationSchedule(userId, publishingJob, schedulerJob);
 
     return { publishingJob, schedulerJob };
   }

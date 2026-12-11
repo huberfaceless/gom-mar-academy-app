@@ -192,6 +192,16 @@ let writeError: unknown = null;
 const deletedField = '__deleted__';
 const snapshot = (key: string) => ({ id: key.split('/').pop(), exists: () => Boolean(documents[key]), data: () => structuredClone(documents[key]) });
 const mock = {
+  writeBatch: () => {
+    const writes: Record<string, unknown> = {};
+    return {
+      set: (key: string, value: unknown) => { writes[key] = structuredClone(value); },
+      commit: async () => {
+        if (writeError) throw writeError;
+        Object.assign(documents, writes);
+      },
+    };
+  },
   setDoc: async (key: string, value: any) => {
     if (writeError) throw writeError;
     documents[key] = structuredClone(value);
@@ -226,7 +236,7 @@ const bundled = await build({
     builder.onLoad({ filter: /.*/, namespace: 'audit-mock' }, args => {
       if (args.path.endsWith('firebase/config')) return { contents: 'export const db = {}; export const isFirestoreOperational = () => true; export const setFirestoreOperational = () => {}; export const handleFirestoreError = () => {};', loader: 'js' };
       const names = args.path === 'firebase/firestore'
-        ? ['collection', 'doc', 'setDoc', 'getDoc', 'getDocs', 'query', 'where', 'deleteDoc', 'updateDoc', 'runTransaction', 'deleteField']
+        ? ['collection', 'doc', 'setDoc', 'getDoc', 'getDocs', 'query', 'where', 'deleteDoc', 'updateDoc', 'runTransaction', 'deleteField', 'writeBatch']
         : ['loadAllProjectSettings', 'saveAllProjectSettings', 'loadAllContentProjects', 'saveAllContentProjects', 'loadAllPublishingJobs', 'saveAllPublishingJobs', 'loadAllSchedulerJobs', 'saveAllSchedulerJobs', 'DEFAULT_VITAL50_PROJECT', 'createStarterProjects', 'migrateLegacyContentStorage', 'removeContentProjectLocally', 'reconcileContentProjectCache'];
       return { contents: names.map(name => `export const ${name} = (...args) => globalThis.__publishingScheduleAudit.${name}(...args);`).join('\n'), loader: 'js' };
     });
@@ -335,7 +345,6 @@ failCommit = true;
 await assert.rejects(scheduleService.updatePinterestJobBoard('owner', 'job', 'board-42', 'Gesund ab 50'), /Cloud-Fehler/);
 assert.equal(cachedPublishing[0].payload.boardId, undefined);
 assert.equal(documents['publishingJobs/job'].payload.boardId, undefined);
-delete (globalThis as any).__publishingScheduleAudit;
 
 console.log('Publishing-Persistenz geprüft: Terminänderung, gemeinsame Cloud-Aktualisierung, Statusschutz und Fehlerfälle erfolgreich.');
 
@@ -366,8 +375,7 @@ let queueReads = 0;
 let existingQueueJobs: any[] = [];
 (globalThis as any).__pinterestQueueAudit = {
   getPublishingJobs: async () => { queueReads++; return existingQueueJobs; },
-  savePublishingJob: async (_user: string, job: any) => { queueWrites.push(job); },
-  saveSchedulerJob: async (_user: string, job: any) => { queueWrites.push(job); },
+  savePublicationSchedule: async (_user: string, job: any, scheduler: any) => { queueWrites.push(job, scheduler); },
 };
 const queueBundle = await build({
   entryPoints: ['src/services/publishingService.ts'], bundle: true, write: false, format: 'esm', platform: 'node',
@@ -400,6 +408,21 @@ assert.equal(queueWrites[0].payload.boardId, 'board-42');
 assert.equal(queueWrites[0].scheduledAt, pinParams.scheduledAt);
 assert.equal(queueWrites[1].scheduledAt, pinParams.scheduledAt);
 assert.equal(queueWrites[1].publishingJobId, queueWrites[0].id);
+const [publishingJob, schedulerJob] = queueWrites;
+const publishingPath = `publishingJobs/${publishingJob.id}`;
+const schedulerPath = `schedulerJobs/${schedulerJob.id}`;
+writeError = Object.assign(new Error('simulated batch rejection'), { code: 'permission-denied' });
+await assert.rejects(scheduleService.savePublicationSchedule('owner', publishingJob, schedulerJob), /permission-denied/);
+assert.equal(documents[publishingPath], undefined);
+assert.equal(documents[schedulerPath], undefined);
+writeError = null;
+await scheduleService.savePublicationSchedule('owner', publishingJob, schedulerJob);
+assert.equal(documents[schedulerPath].publishingJobId, documents[publishingPath].id);
+const { buildPublicationEntries } = await import('../src/utils/publicationCalendar');
+const entries = buildPublicationEntries([], [], [documents[publishingPath]], []);
+assert.equal(entries[0].status, 'planned');
+assert.equal(entries[0].at, pinParams.scheduledAt);
+delete (globalThis as any).__publishingScheduleAudit;
 // Browser-upload regression: large embedded images and nested tags must not reach Firestore unchanged.
 const largeImage = 'data:image/png;base64,' + 'A'.repeat(1_100_000);
 assert.throws(() => assertQueueDocumentFits({ payload: { imageUrl: largeImage } }), /document-too-large/);
@@ -579,3 +602,38 @@ calendarTimingContext.hasPendingDate = true;
 await calendarTiming.handleExecuteJob(futureJob);
 assert.equal(manualReschedules, 1);
 console.log('Kalendertermine und Bestätigung vor vorzeitiger Veröffentlichung geprüft.');
+
+let rejectedEnqueue = true;
+let calendarProjectUpdate: any;
+let pinError = '';
+const calendarPin = {
+  id: 'pin_0', type: 'pinterest', platform: 'PINTEREST', title: 'Testpin', scheduledDate: '2099-12-11T09:00',
+};
+const enqueueContext = vm.createContext({
+  Error, user: { uid: 'owner' }, hasPendingDate: false, savingDateRef: { current: false }, enqueueInProgress: { current: false },
+  savingBoardId: null, items: [calendarPin], toCanonicalStatus: (value: string) => value,
+  project: { id: 'content', projectSettings: { id: 'project' }, calendarItems: [], pinterestPins: [{}] },
+  supportsPublishingQueue: () => true, hubText: (value: string) => value, preparePayload: async () => ({}),
+  setIsEnqueueing() {}, setPublishingJobs() {}, setActionNotice() {}, loadJobs() {},
+  setEnqueueErrors: (update: (errors: Record<string, string>) => Record<string, string>) => { pinError = update({}).pin_0; },
+  onUpdateProject: async (project: unknown) => { calendarProjectUpdate = project; return true; },
+  PublishingService: { async enqueueJob() {
+    if (rejectedEnqueue) throw new Error('simulierter Firestore-Fehler');
+    return { publishingJob: { id: 'job-42', scheduledAt: pinParams.scheduledAt } };
+  } },
+});
+const enqueueSource = calendar.slice(calendar.indexOf('  const handleEnqueueItem'), calendar.indexOf('  // Approve all & enqueue all'));
+const statusSource = calendar.slice(calendar.indexOf('  const handleStatusChange'), calendar.indexOf('  // All platform publishing'));
+vm.runInContext(ts.transpileModule(calendarTimingSource + enqueueSource + statusSource
+  + '\nglobalThis.schedulePin = () => handleStatusChange("pin_0", "SCHEDULED");', {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText, enqueueContext);
+await enqueueContext.schedulePin();
+assert.equal(calendarProjectUpdate, undefined);
+assert.equal(pinError, 'simulierter Firestore-Fehler');
+rejectedEnqueue = false;
+await enqueueContext.schedulePin();
+assert.equal(calendarProjectUpdate.pinterestPins[0].status, 'scheduled');
+assert.equal(calendarProjectUpdate.calendarItems[0].publishingJobId, 'job-42');
+assert.equal(calendarProjectUpdate.calendarItems[0].scheduledDate, pinParams.scheduledAt);
+console.log('Pinterest-Status und Kalendertermin folgen der bestätigten Speicherung in Firestore.');
