@@ -9,7 +9,7 @@ const mocks: Record<string, string> = {
   'google-auth-library': 'export class GoogleAuth { async getClient(){ return {getAccessToken:async()=>({token:"test-only"})}; } }',
   './firestoreContentService': 'export const FirestoreContentService = {};',
   './pinterestService': 'export const pinterestService = {};',
-  'firebase/firestore': 'export const doc=()=>{}; export const runTransaction=()=>{};',
+  'firebase/firestore': 'export const doc=()=>{}; export const runTransaction=()=>{}; export const writeBatch=()=>{};',
   '../firebase/config': 'export const db={}; export const isFirestoreOperational=()=>false; export const handleFirestoreError=()=>{};',
   '../utils/contentStorage': 'export const loadAllPublishingJobs=()=>[]; export const saveAllPublishingJobs=()=>{};',
   '../../server/youtubeConnectionAdmin.js': 'export const publishExistingYouTubeVideo=async()=>{throw Error("unexpected publisher")};',

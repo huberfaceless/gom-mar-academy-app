@@ -9,7 +9,8 @@ import {
   where, 
   deleteDoc, 
   updateDoc,
-  runTransaction
+  runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, isFirestoreOperational, setFirestoreOperational, handleFirestoreError } from '../firebase/config';
 import { 
@@ -292,6 +293,19 @@ export class FirestoreContentService {
     } catch (err) {
       handleFirestoreError(err);
       throw new Error('Die Veröffentlichungswarteschlange konnte nicht aus Firestore geladen werden.');
+    }
+  }
+
+  static async savePublicationSchedule(userId: string, job: PublishingJob, scheduler: SchedulerJob): Promise<void> {
+    const publishingData = JSON.parse(JSON.stringify({ ...job, userId }));
+    assertQueueDocumentFits(publishingData);
+    const batch = writeBatch(db);
+    batch.set(doc(db, COLLECTION_PUBLISHING_JOBS, job.id), publishingData);
+    batch.set(doc(db, COLLECTION_SCHEDULER_JOBS, scheduler.id), { ...scheduler, userId });
+    try {
+      await firestoreWithTimeout(batch.commit(), FIRESTORE_WRITE_TIMEOUT_MS);
+    } catch (error) {
+      rethrowFirestoreWriteError(error);
     }
   }
 
