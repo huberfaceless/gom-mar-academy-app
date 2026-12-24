@@ -11,7 +11,10 @@ const academy = readFileSync('src/components/AcademyView.tsx', 'utf8');
 const footer = readFileSync('src/components/Footer.tsx', 'utf8');
 const header = readFileSync('src/components/Header.tsx', 'utf8');
 const authModal = readFileSync('src/components/AuthModal.tsx', 'utf8');
+const indexHtml = readFileSync('index.html', 'utf8');
+assert.ok(indexHtml.includes(`<title>${visitorFunnelCopy.de.pageTitle}</title>`), 'Der deutsche Startseitentitel muss bereits im HTML stehen.');
 const publicLanding = readFileSync('src/components/PublicLandingView.tsx', 'utf8');
+assert.match(publicLanding, /document\.title = funnel\.pageTitle;/, 'Die Startseite muss den übersetzten Browser-Titel setzen.');
 const visitorGate = readFileSync('src/components/VisitorAccessGateModal.tsx', 'utf8');
 const localizationHook = readFileSync('src/i18n/useLocalizedAcademyStages.ts', 'utf8');
 const viteConfig = readFileSync('vite.config.ts', 'utf8');
@@ -103,7 +106,10 @@ try {
     globalThis.window = { localStorage: storage, sessionStorage: storage, location: { search: '' } } as unknown as Window & typeof globalThis;
     for (const preview of [false, true]) {
       const html = render(preview);
-      for (const [key, value] of Object.entries(visitorFunnelCopy[language])) {
+      const { pageTitle, ...visibleCopy } = visitorFunnelCopy[language];
+      assert.ok(pageTitle.trim().length > 0);
+      if (language !== 'de') assert.notEqual(pageTitle, visitorFunnelCopy.de.pageTitle);
+      for (const [key, value] of Object.entries(visibleCopy)) {
         if (key === 'closePreview' && !preview) continue;
         assert.ok(html.includes(escapeHtml(value)), language + ': missing visitor text ' + key);
       }
