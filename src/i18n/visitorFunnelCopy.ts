@@ -1,6 +1,7 @@
 import type { LanguageCode } from './translations';
 
 const german = {
+  pageTitle: 'Pinterest-SEO und Pin-Planung | GOM-MAR Academy',
   pageSubtitle: 'Offizielle Anmeldeseite für Besucher',
   memberLogin: 'Bereits Mitglied? Anmelden',
   closePreview: 'Vorschau schließen',
@@ -31,6 +32,7 @@ const german = {
 export const visitorFunnelCopy = {
   de: german,
   en: {
+    pageTitle: 'Pinterest SEO and Pin Scheduling | GOM-MAR Academy',
     pageSubtitle: 'Official registration page for visitors',
     memberLogin: 'Already a member? Log in',
     closePreview: 'Close preview',
@@ -58,6 +60,7 @@ export const visitorFunnelCopy = {
     withdrawal: 'Withdraw from the contract',
   },
   pl: {
+    pageTitle: 'SEO na Pintereście i planowanie pinów | GOM-MAR Academy',
     pageSubtitle: 'Oficjalna strona rejestracji dla odwiedzających',
     memberLogin: 'Masz już konto? Zaloguj się',
     closePreview: 'Zamknij podgląd',
