@@ -90,7 +90,7 @@ const ctx = vm.createContext({ pinDesignPrompt, normalizeLongTailKeywords, longT
   app: { post: (path: string, ...handlers: any[]) => routes.set(path, handlers.at(-1)) },
   requireVerifiedMember: [], requireProMember() {}, requireContentProjectAccess() {},
   resolveProjectBlogDefaults, applyProjectBlogDefaults, suggestBlogReferenceReport, normalizeSeoGeo, contentLanguageInstruction, recommendationLabel, validateBlogAffiliateLink, resolvePinterestTargetUrl, findWordPressInternalLinks, appendWordPressInternalLinks, removeUnverifiedInternalLinks,
-  ai: { models: { generateContent: async (request: any) => { requests.push(request); return {text: JSON.stringify({brief:{},title:'Title',contentMarkdown:'Body',pins:[],video:{description:''},shorts:[]})}; } } }, console,
+  ai: { models: { generateContent: async (request: any) => { requests.push(request); return {text: JSON.stringify({brief:{},title:'Title',contentMarkdown:'Body',pins:Array.from({length:6},(_,i)=>({title:'Pin '+i})),video:{description:''},shorts:[]})}; } } }, console,
 });
 const serverAst = ts.createSourceFile('server.ts', server, ts.ScriptTarget.ES2022, true);
 const endpoints = ['brief', 'blog', 'pins', 'youtube', 'shorts'].map(endpoint => '/api/content-engine/' + endpoint);

@@ -59,7 +59,7 @@ const context = vm.createContext({
     generateContentBrief: async (...args: any[]) => { assert.deepEqual(args[5], source); modelCalls++; return { brief }; },
     generatePinterestPins: async (_topic: string, actualBrief: any, actualSettings: any, url: string) => {
       assert.deepEqual(actualBrief.sourceArticle, source); assert.equal(actualSettings.defaultTargetUrl, source.url); assert.equal(url, source.url); modelCalls++;
-      return Array.from({ length: 5 }, (_, index) => ({ id: `pin_${index}`, targetUrl: url }));
+      return Array.from({ length: 6 }, (_, index) => ({ id: `pin_${index}`, targetUrl: url }));
     },
     generateYouTubeScript: async (_topic: string, actualBrief: any, _settings: any, url: string) => { assert.equal(url, source.url); assert.deepEqual(actualBrief.sourceArticle, source); modelCalls++; if (failVideo) throw new Error('temporary failure'); return { title: 'Video' }; },
     generateYouTubeShorts: async () => { modelCalls++; return [{ id: '1' }, { id: '2' }, { id: '3' }]; },
@@ -68,12 +68,12 @@ const context = vm.createContext({
 vm.runInContext(ts.transpileModule(start + '\nglobalThis.run = startArticleCampaign;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
 await context.run(source, original);
 assert.equal(modelCalls, 4); assert.equal(saved.length, 3);
-assert.equal(saved[2].pinterestPins.length, 5); assert.equal(saved[2].youtubeShorts.length, 3);
+assert.equal(saved[2].pinterestPins.length, 6); assert.equal(saved[2].youtubeShorts.length, 3);
 assert.equal(tabs.at(-1), 'calendar'); assert.match(notices.at(-1)!, /Kampagne erstellt/);
 assert.equal(saved[2].blogArticle.contentMarkdown, source.contentMarkdown);
 failVideo = true; saved = []; notices = [];
 await context.run(source, original);
-assert.equal(saved[2].pinterestPins.length, 5); assert.equal(saved[2].youtubeVideo, undefined);
+assert.equal(saved[2].pinterestPins.length, 6); assert.equal(saved[2].youtubeVideo, undefined);
 assert.match(notices.at(-1)!, /teilweise erstellt und gespeichert/);
 const server = readFileSync('server.ts', 'utf8');
 for (const route of ['brief', 'pins', 'youtube', 'shorts']) {

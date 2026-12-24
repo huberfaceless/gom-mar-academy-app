@@ -94,6 +94,19 @@ assert.ok(fills.includes(profile.variants[0].background));assert.ok(drawn.includ
 assert.ok(drawn.every(t=>!t.includes('Stoffwechsel')&&!t.includes('KOSTENLOSER RATGEBER')),'Analyzed business pins do not inherit hardcoded health promises');
 assert.equal(renderAnalyzedPin(canvas,1080,1620,{...pin,design:undefined},settings),false,'Legacy designs remain compatible');
 
+// Each slot must produce a distinct composition even when the member has no background image.
+const compositions = new Set<string>();
+for (let weeklyLayout = 0; weeklyLayout < 6; weeklyLayout++) {
+ const operations: unknown[] = [];
+ const preview = new Proxy(canvas, { get(target, key) {
+  if (key === 'fillRect' || key === 'fillText') return (...args: unknown[]) => operations.push([key, ...args]);
+  return Reflect.get(target, key);
+ } });
+ assert.equal(renderAnalyzedPin(preview, 1080, 1620, { ...pin, design: undefined, weeklyLayout, bulletPoints: ['Ein Schritt'] }, settings), true);
+ compositions.add(JSON.stringify(operations));
+}
+assert.equal(compositions.size, 6);
+
 // Both endpoints use account identity from authentication, never a supplied token/user ID, and reject sandbox metrics.
 const ast=ts.createSourceFile('server.ts',readFileSync('server.ts','utf8'),ts.ScriptTarget.ES2022,true);const routes=new Map<string,any>();const tokenReads:any[]=[];
 const ctx=vm.createContext({app:{post:(path:string,...handlers:any[])=>routes.set(path,handlers.at(-1))},requireVerifiedMember(){},requireProMember(){},requireContentProjectAccess(){},FIREBASE_PROJECT_ID:'project',loadPinterestAccessToken:async(...args:any[])=>{tokenReads.push(args);return'server-token';},searchCompetitorPins:async()=>({pins:[]}),loadTopPinDesigns:async()=>report,analyzePinterestDesign:async()=>profile,ai});
