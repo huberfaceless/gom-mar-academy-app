@@ -1,5 +1,5 @@
 import { PublicProPriceNotice } from './ProPriceNotice';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   CheckCircle2, 
   Sparkles, 
@@ -100,6 +100,11 @@ export const PublicLandingView: React.FC<PublicLandingViewProps> = ({
   const { language, setLanguage } = useLanguage();
   const copy = registrationCopy[language];
   const funnel = visitorFunnelCopy[language];
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = funnel.pageTitle;
+    return () => { document.title = previousTitle; };
+  }, [funnel.pageTitle]);
   const introduction = introductionCopy[language];
   const introductionVideo = `/media/gom-mar-einfuehrung-${language}.mp4`;
   const introductionPoster = `/media/gom-mar-einfuehrung-${language}.jpg`;
