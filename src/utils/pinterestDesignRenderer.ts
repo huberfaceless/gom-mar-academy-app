@@ -24,12 +24,28 @@ function photo(ctx:CanvasRenderingContext2D,image:HTMLImageElement,y:number,widt
 }
 /** The exported canvas uses analyzed design tokens and the member's own content and image. */
 export function renderAnalyzedPin(ctx:CanvasRenderingContext2D,width:number,height:number,pin:PinterestPin,project:ProjectSettings,image?:HTMLImageElement):boolean {
- const design=normalizePinDesign(pin.design);if(!design)return false;
+ const weekly = pin.weeklyLayout ?? undefined;
+ const palette = normalizePinDesign(pin.design);
+ if (weekly === undefined && !palette) return false;
+ const layouts = ['editorial', 'split', 'bold', 'list', 'question', 'example'] as const;
+ const dark = weekly === 2 || weekly === 4;
+ const design = palette || {
+  background: dark ? '#133239' : '#faf7ef',
+  foreground: dark ? '#fffaf0' : '#152d36',
+  accent: dark ? '#f5bc68' : '#08796c',
+  layout: 'editorial', alignment: 'left', headingSize: 'large',
+ };
+ const layout = weekly === undefined ? design.layout : layouts[weekly % layouts.length];
  ctx.save();const scale=width/1080;ctx.scale(scale,scale);const h=height/scale,w=1080,m=72,content=w-2*m;
  ctx.fillStyle=design.background;ctx.fillRect(0,0,w,h);
- const centered=design.alignment==='center',textX=centered?w/2:m;
+ const centered=layout==='question' || design.alignment==='center',textX=centered?w/2:m;
  ctx.textAlign=centered?'center':'left';ctx.textBaseline='alphabetic';
- const layout=design.layout==='split'&&!image?'editorial':design.layout;
+ if (layout==='question') {
+  ctx.fillStyle=design.accent;ctx.globalAlpha=.12;ctx.font='bold 670px Georgia';ctx.fillText('?',w*.54,h*.68);ctx.globalAlpha=1;
+ }
+ if (layout==='example' || (layout==='split' && !image)) {
+  ctx.fillStyle=design.accent;ctx.fillRect(0,h*.53,w,layout==='example'?14:h*.29);
+ }
  if(image){
   if(layout==='split')photo(ctx,image,h*.56,w,h*.26);
   else if(layout==='bold')photo(ctx,image,145,w,h-335);
@@ -55,9 +71,12 @@ export function renderAnalyzedPin(ctx:CanvasRenderingContext2D,width:number,heig
    if(row>h-230)break;
    row=block(ctx,`${index+1}. ${item}`,textX,row,content,photoAbove?30:34,photoAbove?42:88,photoAbove?1:2)+28;
   }
+ }else if(layout==='example' && pin.subHook){
+  block(ctx,pin.subHook,textX,Math.max(h*.58,titleY+60),content,48,h*.20,4);
  }else if(pin.subHook){
-  const row=titleY+65;
-  const space=(layout==='split'?h*.54:h-200)-row;
+  const row=layout==='split'&&!image?h*.63:titleY+65;
+  if(layout==='split'&&!image)ctx.fillStyle=colorContrast(design.accent,'#ffffff')>=4.5?'#ffffff':'#000000';
+  const space=(layout==='split'&&image?h*.54:h-200)-row;
   if(space>40){
    if(layout==='bold'){ctx.fillStyle=design.background;ctx.fillRect(m-20,row-40,content+40,Math.min(space,160)+55);ctx.fillStyle=design.foreground;}
    block(ctx,pin.subHook,textX,row,content,34,Math.min(space,160),3);

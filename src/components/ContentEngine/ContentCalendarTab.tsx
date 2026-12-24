@@ -480,6 +480,14 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
     if (item.platform === 'PINTEREST' && !item.payloadData?.boardId?.trim()) {
       throw new Error(hubText("Bitte wähle vor dem Einplanen die Ziel-Pinnwand für diesen Pinterest-Pin aus."));
     }
+    if (item.platform === 'PINTEREST') {
+      const pin = project.pinterestPins.find((entry, index) => (entry.id || `pin_${index}`) === item.id);
+      if (pin?.weeklyLayout !== undefined) {
+        const canvas = document.createElement('canvas');
+        await renderPinToCanvas(canvas, pin, project.projectSettings);
+        return { ...item.payloadData, imageUrl: undefined, imageBase64: canvas.toDataURL('image/jpeg', 0.82) };
+      }
+    }
     if (item.platform !== 'INSTAGRAM') return item.payloadData;
     const sourceIndex = item.payloadData?.metadata?.sourcePinIndex;
     const sourcePin = typeof sourceIndex === 'number' ? instagramPostsFor(project)[sourceIndex] : undefined;

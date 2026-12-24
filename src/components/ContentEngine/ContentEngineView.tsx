@@ -413,7 +413,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
     } finally { setIsGeneratingBlog(false); }
   };
 
-  // 🚀 Generate 5 Pinterest Pins
+  // 🚀 Generate 6 Pinterest Pins
   const handleGeneratePinterest = (channel: 'pinterest' | 'instagram' = 'pinterest') => {
     if (isBusy) return;
     if (needsResearchReview) {
@@ -422,6 +422,25 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
       return;
     }
     if (activeContentProject?.contentBrief) setContentGenerationRequest({ kind: channel, project: { ...activeContentProject, projectSettings: activeContentProject.campaignSource ? { ...activeProjectSettings, defaultTargetUrl: activeContentProject.campaignSource.url } : activeProjectSettings } });
+  };
+
+  const replacePinterestIdea = async (pin: PinterestPin) => {
+    const source = activeContentProject;
+    if (!source?.contentBrief || isBusy) return;
+    setIsGeneratingPinterest(true);
+    setErrorMsg(null);
+    try {
+      const [idea] = await AIContentService.generatePinterestPins(source.topic, briefForSocial(source), source.projectSettings,
+        pin.targetUrl, { newIdea: true, previousTitles: source.pinterestPins.map(entry => entry.title) });
+      const current = latestContentProjectRef.current;
+      assertGenerationSource(current, source);
+      if (current.pinterestPins.find(entry => entry.id === pin.id) !== pin) throw new Error(hubText('Der Pin wurde inzwischen geändert.'));
+      const { title, description, subHook, bulletPoints, keywords, longTailKeywords, ctaButtonText, imagePrompt, angle, angleLabel } = idea;
+      await handleUpdateActiveProject({ ...current, pinterestPins: current.pinterestPins.map(entry => entry.id === pin.id
+        ? { ...entry, title, description, subHook, bulletPoints, keywords, longTailKeywords, ctaButtonText, imagePrompt, angle, angleLabel } : entry) });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : hubText('Fehler beim Erstellen der Pinterest-Pins.'));
+    } finally { setIsGeneratingPinterest(false); }
   };
 
   const generatePinterestWithLink = async (project: CentralContentProject, targetUrl: string | null, channel: 'pinterest' | 'instagram' = 'pinterest') => {
@@ -518,7 +537,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
       if (!await handleUpdateActiveProject(campaign)) throw new Error(hubText('Die Cloud-Speicherung konnte nicht bestätigt werden.'));
       setActiveTab('calendar');
       setCampaignSettings(null);
-      if (results.some(result => result.status === 'rejected') || campaign.pinterestPins.length !== 5 || !campaign.youtubeVideo || campaign.youtubeShorts?.length !== 3) {
+      if (results.some(result => result.status === 'rejected') || campaign.pinterestPins.length !== 6 || !campaign.youtubeVideo || campaign.youtubeShorts?.length !== 3) {
         setErrorMsg(hubText('Die Kampagne wurde teilweise erstellt und gespeichert. Fehlende Inhalte kannst du in den jeweiligen Reitern ergänzen.'));
       } else {
         setSaveNotice(hubText('Kampagne erstellt. Prüfe die Inhalte und lege die Veröffentlichungstermine im Kalender fest.'));
@@ -664,7 +683,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight break-words">{hubText("KI-Inhaltszentrale")}</h1>
               <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">{hubText("Phase 1 & 2 Aktiv")}</span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{hubText("1 Thema → Inhaltsbriefing → Blogartikel + 5 Pinterest-Pins + YouTube-Skript und Kurzvideos → Kalender")}</p>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{hubText("1 Thema → Inhaltsbriefing → Blogartikel + 6 Pinterest-Pins + YouTube-Skript und Kurzvideos → Kalender")}</p>
           </div>
         </div>
 
@@ -1069,6 +1088,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
               key={activeContentProject.id}
               userId={userId}
               contentProjectId={activeContentProject.id}
+              onNewIdea={replacePinterestIdea}
               onGenerate={() => handleGeneratePinterest()}
               isGenerating={isBusy}
               projectTargetUrl={activeContentProject.campaignSource?.url || activeProjectSettings.defaultTargetUrl}

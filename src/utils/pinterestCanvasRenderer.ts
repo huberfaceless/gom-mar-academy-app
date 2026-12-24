@@ -254,7 +254,7 @@ export async function renderPinToCanvas(
   const templateStyle: PinTemplateStyle = pin.templateStyle || 'vital50_clean';
 
   // 1. Draw Background Image or Fallback Gradient
-  const bgUrl = options.customBgUrl || pin.imageUrl || (isVital50Project(projectSettings) && !pin.design && projectSettings.pinterestTextPosition !== 'bottom-left' ? CURATED_HEALTH_PHOTOS[0].url : '');
+  const bgUrl = options.customBgUrl || pin.imageUrl || pin.imageBase64 || (isVital50Project(projectSettings) && !pin.design && projectSettings.pinterestTextPosition !== 'bottom-left' ? CURATED_HEALTH_PHOTOS[0].url : '');
   let backgroundImage: HTMLImageElement | undefined;
   let hasImage = false;
 
@@ -280,7 +280,9 @@ export async function renderPinToCanvas(
     ctx.fillRect(0, 0, width, height);
   }
 
-  if (projectSettings.pinterestTextPosition === 'bottom-left') { renderBottomLeftPin(ctx, width, height, pin, projectSettings); return; }
+  if (pin.weeklyLayout != null && renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage)) return;
+
+  if (pin.weeklyLayout !== null && projectSettings.pinterestTextPosition === 'bottom-left') { renderBottomLeftPin(ctx, width, height, pin, projectSettings); return; }
 
   if (renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage)) return;
 
@@ -539,7 +541,7 @@ export async function downloadPinAsImage(
 }
 
 /**
- * Batch downloads all 5 Pinterest Pins as a single .ZIP package
+ * Batch downloads all Pinterest pins as a single .ZIP package
  */
 export async function downloadAllPinsAsZip(
   pins: PinterestPin[],

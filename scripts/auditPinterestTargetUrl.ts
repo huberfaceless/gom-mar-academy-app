@@ -44,7 +44,7 @@ assert.ok(csv.includes('ref=Stefan%2B50&value=one%20two')); assert.ok(csv.includ
 // Run actual generation and publication handlers with isolated AI/Pinterest adapters.
 const server = readFileSync('server.ts', 'utf8');
 let handler: (req: any, res: any) => Promise<void>;
-let modelReply: any = { pins: Array.from({ length: 5 }, () => ({ title: 'Test', targetUrl: 'https://invented.example/' })) };
+let modelReply: any = { pins: Array.from({ length: 6 }, (_, index) => ({ title: 'Test ' + index, targetUrl: 'https://invented.example/' })) };
 let lastPrompt = '';
 let aiCalls = 0; let credentialCalls = 0; let platformCalls = 0; let sent: any;
 const context = vm.createContext({ briefKeywordResearchPrompt, socialBriefPrompt, pinDesignPrompt, normalizeLongTailKeywords, longTailKeywordPrompt, researchBeforeBrief, editorialStrategyPrompt, campaignSourcePrompt, contentLanguageInstruction, recommendationLabel,
@@ -80,9 +80,19 @@ const invoke = async (body: any) => {
 register('/api/content-engine/pins');
 for (const [value, expected] of [[selected, selected], [null, ''], ['', ''], [undefined, fallback]]) {
   const result = await invoke({ topic: 'Test', projectSettings: { defaultTargetUrl: fallback }, targetUrl: value });
-  assert.equal(result.status, 200); assert.equal(result.result.pins.length, 5);
+  assert.equal(result.status, 200); assert.equal(result.result.pins.length, 6);
   for (const pin of result.result.pins) assert.equal(pin.targetUrl, expected);
 }
+const sixPins = modelReply.pins;
+modelReply = { pins: sixPins.slice(0, 5) };
+assert.equal((await invoke({ topic: 'Test' })).status, 502);
+assert.equal((await invoke({ topic: 'Test', channel: 'instagram' })).status, 200);
+modelReply = { pins: [sixPins[0]] };
+assert.equal((await invoke({ topic: 'Test', newIdea: true })).result.pins.length, 1);
+assert.equal((await invoke({ topic: 'Test', newIdea: true, previousTitles: [sixPins[0].title] })).status, 502);
+modelReply = { pins: [...sixPins.slice(0, 5), sixPins[0]] };
+assert.equal((await invoke({ topic: 'Test' })).status, 502);
+modelReply = { pins: sixPins };
 const before = aiCalls;
 assert.equal((await invoke({ topic: 'Test', targetUrl: 'javascript:alert(1)' })).status, 400); assert.equal(aiCalls, before);
 register('/api/pinterest/publish-pin');

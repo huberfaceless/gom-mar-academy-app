@@ -92,7 +92,7 @@ export function ArticleCampaignModal({ projects, settings, wordpressAvailable, o
   return <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="article-campaign-title" className="bg-white rounded-2xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4 text-slate-900">
       <h2 id="article-campaign-title" className="text-xl font-bold">{hubText('Kampagne aus vorhandenem Artikel')}</h2>
-      <p>{hubText('Erstellt 5 Pinterest-Pins, 5 Instagram-Beiträge, ein YouTube-Skript und 3 Shorts als neuen Inhaltsablauf. Termine und Veröffentlichung gibst du danach im Kalender frei.')}</p>
+      <p>{hubText('Erstellt 6 Pinterest-Pins mit Instagram-Vorschauen, ein YouTube-Skript und 3 Shorts als neuen Inhaltsablauf. Termine und Veröffentlichung gibst du danach im Kalender frei.')}</p>
       <p className="text-sm text-slate-600">{hubText('Der ursprüngliche Artikel bleibt erhalten. Es wird kein neuer Blogartikel erzeugt oder veröffentlicht.')}</p>
       <label className="block font-semibold">{hubText('Artikelquelle')}
         <select disabled={busy} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setSelected(''); setUrl(''); clearPreview(); }} className="block border rounded-xl p-3 w-full mt-1">

@@ -99,7 +99,7 @@ export interface BlogArticle {
   publishedUrl?: string;
 }
 
-export type PinAngle = 'problem' | 'solution' | 'mistake' | 'list' | 'curiosity';
+export type PinAngle = 'problem' | 'solution' | 'mistake' | 'list' | 'curiosity' | 'example';
 
 export type PinTemplateStyle = 
   | 'vital50_clean' 
@@ -112,6 +112,8 @@ export type PinTemplateStyle =
 export type PinColorTheme = 'emerald' | 'teal' | 'coral' | 'amber' | 'berry' | 'dark' | 'ocean';
 
 export interface PinterestPin {
+  /** Index of a weekly layout. Null selects a custom template for this generated pin. */
+  weeklyLayout?: number | null;
   publishedAt?: string;
   design?: import('../utils/pinterestDesign').PinDesign;
   designAnalysisAt?: string;

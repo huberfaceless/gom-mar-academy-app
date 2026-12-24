@@ -148,14 +148,14 @@ export class AIContentService {
   }
 
   /**
-   * 3. Generate 5 Distinct Pinterest Pins (Problem, Solution, Mistake, List, Curiosity)
+   * 3. Generate a Pinterest week, an individual replacement or an Instagram batch
    */
   static async generatePinterestPins(
     topic: string,
     brief: ContentBrief,
     projectSettings: ProjectSettings,
     selectedTargetUrl?: string | null,
-    options?: { previousTitles?: string[]; channel?: 'pinterest' | 'instagram' }
+    options?: { previousTitles?: string[]; channel?: 'pinterest' | 'instagram'; newIdea?: boolean }
   ): Promise<PinterestPin[]> {
     const targetUrl = resolvePinterestTargetUrl(selectedTargetUrl, projectSettings.defaultTargetUrl);
     const response = await authenticatedFetch('/api/content-engine/pins', {
@@ -168,6 +168,7 @@ export class AIContentService {
         targetUrl,
         previousTitles: options?.previousTitles,
         channel: options?.channel,
+        newIdea: options?.newIdea,
       }),
     });
 
@@ -182,7 +183,8 @@ export class AIContentService {
 
     return rawPins.map((p: any, idx: number) => ({
       id: `pin_${Date.now()}_${idx + 1}`,
-      angle: p.angle || 'solution',
+      angle: options?.channel === 'instagram' || options?.newIdea ? p.angle || 'solution' : ['problem', 'solution', 'mistake', 'list', 'curiosity', 'example'][idx],
+      ...(options?.channel !== 'instagram' ? { weeklyLayout: idx } : {}),
       angleLabel: p.angleLabel || `Pin ${idx + 1}`,
       longTailKeywords: normalizeLongTailKeywords(p.longTailKeywords),
       title: p.title || `${topic} - Tipp ${idx + 1}`,
