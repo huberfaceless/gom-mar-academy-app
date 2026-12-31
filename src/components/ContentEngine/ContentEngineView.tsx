@@ -1096,6 +1096,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
             <div className="space-y-4">
             <PinterestDesignPanel key={activeContentProject.id} project={activeProjectSettings} topic={activeContentProject.topic} onSave={handleSaveProjectSettings} />
             <PinterestPinsTab
+              isAdmin={isAdmin}
               key={activeContentProject.id}
               userId={userId}
               contentProjectId={activeContentProject.id}

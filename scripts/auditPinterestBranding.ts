@@ -23,12 +23,20 @@ assert.equal(projectPinWebsite({...business,websiteUrl:'https://www.gomo-marketi
 assert.equal(projectPinWebsite({...business,websiteUrl:'https://user:password@example.com/'}),business.name);
 
 // Render the real editor component and invoke the actual branding field handler.
-const react={createElement:(type:unknown,props:any,...children:unknown[])=>({type,props:{...props,children}}),useState:(value:any)=>[value,()=>{}],useRef:(value:any)=>({current:value}),useEffect(){}};
+const react={lazy:React.lazy,createElement:(type:unknown,props:any,...children:unknown[])=>({type,props:{...props,children}}),useState:(value:any)=>[value,()=>{}],useRef:(value:any)=>({current:value}),useEffect(){}};
 const context=vm.createContext({exports:{},require(name:string){if(name==='react')return react;if(name.endsWith('contentProjectAccess'))return projectAccess;if(name.endsWith('pinterestCanvasRenderer'))return{CURATED_HEALTH_PHOTOS};if(name.endsWith('pinBranding'))return{pinBrandText};if(name.endsWith('pinterestTargetUrl'))return target;if(name.endsWith('useContentHubCopy'))return{useContentHubCopy:()=>({language:'de',hubText:(value:string)=>value})};return{};}});
 vm.runInContext(ts.transpileModule(readFileSync('src/components/ContentEngine/PinterestPinsTab.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,context);
 let changes=0;let updated:PinterestPin[]=[];
 const editor=(project:ProjectSettings,current=pin)=>context.exports.PinterestPinsTab({pins:[current],projectSettings:project,topic:'Business',onChange:(value:PinterestPin[])=>{changes++;updated=value;},onOpenInstagram(){}});
 const find=(node:any,test:(value:any)=>boolean):any=>{if(Array.isArray(node)){for(const child of node){const found=find(child,test);if(found)return found;}}else if(node&&typeof node==='object'){if(test(node))return node;return find(node.props?.children,test);}};
+const motionButton = (isAdmin: boolean, userId?: string) => find(
+  context.exports.PinterestPinsTab({ pins: [pin], projectSettings: business, topic: 'Business', isAdmin, userId }),
+  node => node.type === 'button' && node.props.children.includes('Pin animieren'),
+);
+assert.ok(motionButton(true, 'owner'));
+assert.ok(!motionButton(false, 'owner'));
+assert.ok(!motionButton(true));
+assert.match(readFileSync('server.ts', 'utf8'), /app.get\('\/api\/content-engine\/pin-motion', requireVerifiedMember, requireAcademyAdmin,/);
 const brandInput=(tree:any,value:string)=>find(tree,node=>node.type==='input'&&node.props.value===value);
 assert.ok(brandInput(editor(business),'GOMO-MARKETING.AT'));assert.ok(!brandInput(editor(business),'VITAL50.AT'));
 assert.ok(brandInput(editor(vital),'VITAL50.GOMO-MARKETING.AT'));assert.ok(brandInput(editor(business),'GOMO-MARKETING.AT'));assert.equal(changes,0,'Rendering and project switches do not mutate stored pins');

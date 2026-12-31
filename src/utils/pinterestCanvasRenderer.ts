@@ -11,6 +11,7 @@ export interface CanvasRenderOptions {
   height?: number; // default 1620
   customBgUrl?: string;
   watermark?: boolean;
+  captureBackdrop?: (canvas: HTMLCanvasElement, accent: string) => void;
 }
 
 const THEME_PALETTES: Record<PinColorTheme, {
@@ -272,6 +273,7 @@ export async function renderPinToCanvas(
     ctx.drawImage(bgImg, 0, 0, bgImg.width, bgImg.height, centerShiftX, centerShiftY, bgImg.width * ratio, bgImg.height * ratio);
     hasImage = true;
   } catch {
+    if (options.captureBackdrop && bgUrl) throw new Error("Pin image unavailable");
     // Gradient fallback
     const grad = ctx.createLinearGradient(0, 0, width, height);
     grad.addColorStop(0, palette.primary);
@@ -279,6 +281,8 @@ export async function renderPinToCanvas(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
   }
+
+  options.captureBackdrop?.(canvas, palette.accent);
 
   if (pin.weeklyLayout != null && renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage)) return;
 

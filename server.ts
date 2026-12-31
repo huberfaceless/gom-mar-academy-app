@@ -638,6 +638,13 @@ async function startServer() {
     next();
   };
 
+  // Local video generation needs no pin data or publishing credentials.
+  app.get('/api/content-engine/pin-motion', requireVerifiedMember, requireAcademyAdmin, (_req, res) => {
+    res.set('Cache-Control', 'private, no-store').json({
+      templates: ['zoom', 'type', 'steps', 'split', 'focus', 'curtain'],
+    });
+  });
+
   const marketingIndex = marketingHandler(
     req => (req as FirebaseRequest).firebaseUser?.sub, firestoreIndex(FIREBASE_PROJECT_ID),
   );
