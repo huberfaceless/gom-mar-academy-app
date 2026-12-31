@@ -145,7 +145,11 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [projectBeingEdited, setProjectBeingEdited] = useState<ProjectSettings | null>(null);
 
-  const [campaignSettings, setCampaignSettings] = useState<ProjectSettings | null>(null);
+  const [campaignDialog, setCampaignSettings] = useState<{
+    settings: ProjectSettings; owner: string | undefined; article?: CampaignArticle;
+  } | null>(null);
+  const campaignSettings = campaignDialog && campaignDialog.owner === userId && (!campaignDialog.article || isAdmin)
+    ? campaignDialog.settings : null;
 
   // Content Projects (Historical & Active)
   const [contentProjects, setContentProjects] = useState<CentralContentProject[]>(loadAllContentProjects(userId).filter(project => canUseContentProject(project.projectSettings, isAdmin)));
@@ -764,14 +768,15 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
 
       {marketingOrigin &&
         <MarketingIndex key={JSON.stringify([userId, activeProjectSettings.websiteUrl])}
-          host={marketingOrigin.slice('https://'.length)} />}
+          host={marketingOrigin.slice('https://'.length)} disabled={isBusy}
+          onCampaign={article => setCampaignSettings({ settings: structuredClone(activeProjectSettings), owner: userId, article })} />}
 
-      <button type="button" disabled={isBusy} onClick={() => setCampaignSettings(structuredClone(activeProjectSettings))}
+      <button type="button" disabled={isBusy} onClick={() => setCampaignSettings({ settings: structuredClone(activeProjectSettings), owner: userId })}
         className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50">
         <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
         <span>{hubText('Kampagne aus vorhandenem Artikel')}</span>
       </button>
-      {campaignSettings && <ArticleCampaignModal key={campaignSettings.id} settings={campaignSettings}
+      {campaignSettings && <ArticleCampaignModal key={campaignSettings.id} settings={campaignSettings} indexedArticle={campaignDialog?.article}
         projects={contentProjects.filter(project => project.projectSettings.id === campaignSettings.id)}
         wordpressAvailable={isAdmin && !!wordpressSiteOrigin(campaignSettings.websiteUrl)}
         onClose={() => setCampaignSettings(null)} onStart={startArticleCampaign} />}

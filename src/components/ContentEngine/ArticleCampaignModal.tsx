@@ -9,12 +9,13 @@ interface Props {
   projects: CentralContentProject[];
   settings: ProjectSettings;
   wordpressAvailable: boolean;
+  indexedArticle?: CampaignArticle;
   onClose: () => void;
   onStart: (source: CampaignArticle, original?: BlogArticle) => Promise<void>;
 }
-export function ArticleCampaignModal({ projects, settings, wordpressAvailable, onClose, onStart }: Props) {
+export function ArticleCampaignModal({ projects, settings, wordpressAvailable, indexedArticle, onClose, onStart }: Props) {
   const { hubText } = useContentHubCopy();
-  const [mode, setMode] = useState<'academy' | 'wordpress' | 'url' | 'text'>(wordpressAvailable ? 'url' : 'academy');
+  const [mode, setMode] = useState<'academy' | 'wordpress' | 'url' | 'text' | 'index'>(indexedArticle ? 'index' : wordpressAvailable ? 'url' : 'academy');
   const [selected, setSelected] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -23,7 +24,7 @@ export function ArticleCampaignModal({ projects, settings, wordpressAvailable, o
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState('');
-  const [preview, setPreview] = useState<CampaignArticle | null>(null);
+  const [preview, setPreview] = useState<CampaignArticle | null>(indexedArticle ?? null);
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,7 +32,7 @@ export function ArticleCampaignModal({ projects, settings, wordpressAvailable, o
   const locked = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const articles = projects.filter(project => project.blogArticle && !project.campaignSource);
-  const imported = mode === 'wordpress' || mode === 'url';
+  const imported = mode === 'index' || mode === 'wordpress' || mode === 'url';
   const visiblePosts = posts.filter(post => post.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const clearPreview = () => { setPreview(null); setReviewed(false); setError(''); };
   const request = async (postId?: number, requestedPage = 1, articleUrl?: string) => {
@@ -94,14 +95,14 @@ export function ArticleCampaignModal({ projects, settings, wordpressAvailable, o
       <h2 id="article-campaign-title" className="text-xl font-bold">{hubText('Kampagne aus vorhandenem Artikel')}</h2>
       <p>{hubText('Erstellt 6 Pinterest-Pins mit Instagram-Vorschauen, ein YouTube-Skript und 3 Shorts als neuen Inhaltsablauf. Termine und Veröffentlichung gibst du danach im Kalender frei.')}</p>
       <p className="text-sm text-slate-600">{hubText('Der ursprüngliche Artikel bleibt erhalten. Es wird kein neuer Blogartikel erzeugt oder veröffentlicht.')}</p>
-      <label className="block font-semibold">{hubText('Artikelquelle')}
+      {!indexedArticle && <label className="block font-semibold">{hubText('Artikelquelle')}
         <select disabled={busy} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setSelected(''); setUrl(''); clearPreview(); }} className="block border rounded-xl p-3 w-full mt-1">
           {wordpressAvailable && <option value="url">{hubText('Artikel über Link laden')}</option>}
           {wordpressAvailable && <option value="wordpress">{hubText('Veröffentlichter WordPress-Artikel')}</option>}
           <option value="academy">{hubText('Gespeicherter Academy-Artikel')}</option>
           <option value="text">{hubText('Artikeltext übernehmen')}</option>
         </select>
-      </label>
+      </label>}
       {mode === 'academy' && <label className="block font-semibold">{hubText('Artikel auswählen')}
         <select disabled={busy} value={selected} onChange={event => { setSelected(event.target.value); setUrl(articles.find(item => item.id === event.target.value)?.blogArticle?.publishedUrl || ''); }} className="block border rounded-xl p-3 w-full mt-1">
           <option value="">{hubText('Bitte einen Artikel auswählen.')}</option>

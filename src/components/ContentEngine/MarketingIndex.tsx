@@ -1,6 +1,13 @@
+import type { CampaignArticle } from '../../utils/articleCampaign';
 import { useEffect, useState } from 'react';
 import { authenticatedFetch } from '../../services/authenticatedFetch';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
+
+const createLabel = {
+  de: 'Kampagne aus diesem Artikel erstellen',
+  en: 'Create a campaign from this article',
+  pl: 'Utwórz kampanię z tego artykułu',
+};
 
 const copy = {
   de: ['Jetzt synchronisieren', 'Wird geladen …', 'Nicht mehr gefunden', 'Abruf fehlgeschlagen. Bitte erneut versuchen.', 'Noch kein Import', 'Eine Minute zwischen Abrufen warten.', 'Aktive Beiträge'],
@@ -9,7 +16,11 @@ const copy = {
 };
 type Index = { syncedAt: string | null; articles: { id: number; title: string; link: string; missing: boolean; text: string }[] };
 
-export function MarketingIndex({ host }: { host: string }) {
+export function MarketingIndex({ host, disabled, onCampaign }: {
+  host: string;
+  disabled: boolean;
+  onCampaign: (source: CampaignArticle) => void;
+}) {
   const { language } = useContentHubCopy();
   const t = copy[language] || copy.de;
   const [data, setData] = useState<Index>();
@@ -46,6 +57,13 @@ export function MarketingIndex({ host }: { host: string }) {
       {data.articles.map(a => <details key={a.id} className="mt-2 border-t pt-2">
         <summary className="cursor-pointer">{a.missing && <b>{t[2]} · </b>}{a.title || a.id}</summary>
         <a className="break-all underline" href={a.link} target="_blank" rel="noopener noreferrer">{a.link}</a>
+        {!a.missing && <div className="my-3">
+          <button type="button" disabled={busy || disabled}
+            className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+            onClick={() => onCampaign({ title: a.title, contentMarkdown: a.text, url: a.link })}>
+            {createLabel[language] || createLabel.de}
+          </button>
+        </div>}
         <p className="max-h-64 overflow-auto whitespace-pre-wrap break-words">{a.text}</p>
       </details>)}
     </details>}
