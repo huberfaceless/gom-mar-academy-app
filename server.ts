@@ -1,3 +1,4 @@
+import { marketingHandler, firestoreIndex } from './server/marketingIndex.js';
 import { briefKeywordResearchPrompt, socialBriefPrompt } from './server/briefKeywordResearch.js';
 import { createPublicationCalendarStore, CalendarInputError } from './server/publicationCalendarAdmin';
 import { registerKeywordPlannerRoutes } from './server/keywordPlannerRoutes.js';
@@ -612,6 +613,12 @@ async function startServer() {
     }
     next();
   };
+
+  const marketingIndex = marketingHandler(
+    req => (req as FirebaseRequest).firebaseUser?.sub, firestoreIndex(FIREBASE_PROJECT_ID),
+  );
+  app.get('/api/marketing-index/:host', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
+  app.post('/api/marketing-index/:host/sync', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
 
   const requireSchedulerSecret = (req: Request, res: Response, next: NextFunction) => {
     const configuredSecret = process.env.SCHEDULER_SECRET;

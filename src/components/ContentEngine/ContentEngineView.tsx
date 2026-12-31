@@ -1,3 +1,4 @@
+import { MarketingIndex } from './MarketingIndex';
 import { createWeAreRealProject, WEAREREAL_TOPICS } from '../../utils/wearerealPromotion';
 import { PinterestDesignPanel } from './PinterestDesignPanel';
 import { YouTubeScriptTab } from './YouTubeScriptTab';
@@ -759,6 +760,10 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
           </div>
         </div>
       </div>
+
+      {isAdmin && userId && wordpressSiteOrigin(activeProjectSettings.websiteUrl) &&
+        <MarketingIndex key={JSON.stringify([userId, activeProjectSettings.websiteUrl])}
+          host={new URL(activeProjectSettings.websiteUrl).hostname} />}
 
       <button type="button" disabled={isBusy} onClick={() => setCampaignSettings(structuredClone(activeProjectSettings))}
         className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50">
