@@ -1,3 +1,4 @@
+import { checkMarketingFirestore } from './checkMarketingFirestore';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
@@ -17,6 +18,7 @@ const seed = async (patch: Record<string, unknown> = {}) => env.withSecurityRule
 });
 try {
   await env.clearFirestore();
+  await checkMarketingFirestore(env);
   await assertSucceeds(setDoc(doc(owner, 'publishingJobs/job'), base));
   for (const [key, value] of Object.entries({ attempts: 99, maxAttempts: 99, executionLogs: ['forged'], externalId: 'fake',
     publishedAt: 'now', publishedUrl: 'https://example.com', lockedAt: 'now', lockedBy: 'fake', lockExpiresAt: 'now',

@@ -225,6 +225,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
   const activeBrief = activeContentProject?.contentBrief;
   const needsResearchReview = activeBrief?.needsResearchReview
     ?? Boolean(activeBrief?.searchConsoleReport || activeBrief?.keywordPlannerReport);
+  const marketingOrigin = isAdmin && userId && wordpressSiteOrigin(activeProjectSettings.websiteUrl);
   const pinterestSourceSettings = activeContentProject?.projectSettings || activeProjectSettings;
   const pinterestRenderRef = useRef({ source: pinterestSourceSettings, isAdmin, settings: isAdmin ? { ...pinterestSourceSettings, pinterestTextPosition: 'bottom-left' as const } : pinterestSourceSettings });
   if (pinterestRenderRef.current.source !== pinterestSourceSettings || pinterestRenderRef.current.isAdmin !== isAdmin) {
@@ -761,9 +762,9 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
         </div>
       </div>
 
-      {isAdmin && userId && wordpressSiteOrigin(activeProjectSettings.websiteUrl) &&
+      {marketingOrigin &&
         <MarketingIndex key={JSON.stringify([userId, activeProjectSettings.websiteUrl])}
-          host={new URL(activeProjectSettings.websiteUrl).hostname} />}
+          host={marketingOrigin.slice('https://'.length)} />}
 
       <button type="button" disabled={isBusy} onClick={() => setCampaignSettings(structuredClone(activeProjectSettings))}
         className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50">

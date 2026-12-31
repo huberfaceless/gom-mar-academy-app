@@ -9,7 +9,10 @@ type Store = (key: string) => Promise<{ snapshot: Snapshot; save: (snapshot: Sna
 
 export const firestoreIndex = (project: string): Store => async key => {
   const database = process.env.FIREBASE_DATABASE_ID || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/${encodeURIComponent(database)}/documents/academyMarketingIndex/${key}`;
+  const root = `projects/${encodeURIComponent(project)}/databases/${encodeURIComponent(database)}/documents`;
+  const name = root + '/academyMarketingIndex/' + key;
+  const api = 'https://firestore.googleapis.com/v1/';
+  const url = api + name;
   const token = await auth.getAccessToken();
   if (!token) throw new Error('Firestore');
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
@@ -22,10 +25,11 @@ export const firestoreIndex = (project: string): Store => async key => {
     const stringValue = JSON.stringify(next);
     if (Buffer.byteLength(stringValue) > 900_000) throw new Error('Indexlimit');
     // One conditional write prevents a slower run from replacing a newer snapshot.
-    const condition = doc ? 'updateTime=' + encodeURIComponent(doc.updateTime) : 'exists=false';
-    const result = await fetch(url + '?currentDocument.' + condition, {
-      method: 'PATCH', headers, signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({ fields: { indexJson: { stringValue } } }),
+    const currentDocument = doc ? { updateTime: doc.updateTime } : { exists: false };
+    const update = { name, fields: { indexJson: { stringValue } } };
+    const result = await fetch(api + root + ':commit', {
+      method: 'POST', headers, signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ writes: [{ update, currentDocument }] }),
     });
     if (!result.ok) throw new Error('Firestore');
     await result.body?.cancel();
