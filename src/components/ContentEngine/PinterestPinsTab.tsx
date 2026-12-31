@@ -49,7 +49,10 @@ import { pinterestTrackingUrl, resolvePinterestTargetUrl, isEditablePinterestTar
 import { PinterestPublishModal } from './PinterestPublishModal';
 import { PinterestImagePickerModal } from './PinterestImagePickerModal';
 
+const PinMotionStudio = React.lazy(() => import('./PinMotionStudio'));
+
 interface PinterestPinsTabProps {
+  isAdmin?: boolean;
   userId?: string;
   contentProjectId?: string;
   projectTargetUrl?: string | null;
@@ -120,6 +123,7 @@ function PinThumbnail({ pin, settings }: { pin: PinterestPin; settings: ProjectS
 
 export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
   userId,
+  isAdmin = false,
   contentProjectId,
   projectTargetUrl,
   onGenerate,
@@ -132,6 +136,7 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
   projectSettings = DEFAULT_PROJECT_SETTINGS,
 }) => {
   const { language, hubText } = useContentHubCopy();
+  const [motionOpen, setMotionOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [selectedPinIndex, setSelectedPinIndex] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -396,6 +401,17 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
             </button>
 
           </div>
+
+          {isAdmin && userId && <>
+            <button type="button" disabled={isRenderingCanvas || isGenerating} onClick={() => setMotionOpen(true)}
+              className="w-full rounded-xl bg-teal-800 px-3 py-3 text-sm font-bold text-white disabled:opacity-50">
+              {{ de: 'Pin animieren', en: 'Animate Pin', pl: 'Animuj pin' }[language]} · MP4
+            </button>
+            {motionOpen && <React.Suspense fallback={<progress />}>
+              <PinMotionStudio key={JSON.stringify([userId, activePin.id])} pin={activePin}
+                settings={projectSettings} onClose={() => setMotionOpen(false)} />
+            </React.Suspense>}
+          </>}
 
           {/* Background Image Quick Selector */}
           <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">

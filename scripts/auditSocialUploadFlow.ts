@@ -1,3 +1,6 @@
+import * as projectAccess from '../src/utils/contentProjectAccess';
+import * as branding from '../src/utils/pinBranding';
+import { lazy } from 'react';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -26,6 +29,7 @@ assert.equal(youtubeUploadTitle('a'.repeat(120) + '.mov').length, 100);
 const slots: any[] = [], dependencies: any[][] = [];
 let cursor = 0, pending: Array<() => void> = [];
 const react = {
+  lazy,
   createElement: (type: any, props: any, ...children: any[]) => ({ type, props: { ...props, children } }),
   useState(initial: any) { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], (value: any) => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; },
   useRef(value: any) { const i = cursor++; if (!(i in slots)) slots[i] = { current: value }; return slots[i]; },
@@ -38,6 +42,8 @@ const service = {
 };
 const context = vm.createContext({ exports: {}, console, URLSearchParams, window: globalThis.window, require(name: string) {
   if (name === 'react') return react;
+  if (name.endsWith('contentProjectAccess')) return projectAccess;
+  if (name.endsWith('pinBranding')) return branding;
   if (name.endsWith('useContentHubCopy')) return { useContentHubCopy: () => ({ language: 'de', hubText: (text: string) => text }) };
   if (name.endsWith('youtubeUploadTitle')) return { youtubeUploadTitle };
   if (name.endsWith('youtubeService')) return { youtubeService: service };
