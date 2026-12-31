@@ -614,12 +614,6 @@ async function startServer() {
     next();
   };
 
-  const marketingIndex = marketingHandler(
-    req => (req as FirebaseRequest).firebaseUser?.sub, firestoreIndex(FIREBASE_PROJECT_ID),
-  );
-  app.get('/api/marketing-index/:host', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
-  app.post('/api/marketing-index/:host/sync', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
-
   const requireSchedulerSecret = (req: Request, res: Response, next: NextFunction) => {
     const configuredSecret = process.env.SCHEDULER_SECRET;
     if (!configuredSecret) {
@@ -643,6 +637,12 @@ async function startServer() {
 
     next();
   };
+
+  const marketingIndex = marketingHandler(
+    req => (req as FirebaseRequest).firebaseUser?.sub, firestoreIndex(FIREBASE_PROJECT_ID),
+  );
+  app.get('/api/marketing-index/:host', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
+  app.post('/api/marketing-index/:host/sync', requireVerifiedMember, requireAcademyAdmin, marketingIndex);
 
   app.post('/api/payments/checkout/pro-monthly', requireVerifiedMember, async (req, res) => {
     const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
