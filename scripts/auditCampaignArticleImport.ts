@@ -60,7 +60,7 @@ let state: any[] = [], refs: any[] = [], stateIndex = 0, refIndex = 0, apiCalls 
 let started: any[] = [], invalid = false;
 const source = validateCampaignArticle({ title: post.title.rendered, contentMarkdown: text, url });
 const ctx = vm.createContext({
-  settings: { websiteUrl: origin }, projects: [], wordpressAvailable: true, validateCampaignArticle,
+  indexedArticle: undefined, settings: { websiteUrl: origin }, projects: [], wordpressAvailable: true, validateCampaignArticle,
   onClose: () => {}, onStart: async (value: unknown) => { started.push(value); },
   useContentHubCopy: () => ({ hubText: (s: string) => s }),
   useState: (initial: unknown) => {
@@ -97,6 +97,20 @@ ui.setUrl(origin + '/other/'); ui.clearPreview(); ui = render();
 await ui.start(); assert.equal(started.length, 1, 'Changed URL invalidates the preview');
 invalid = true; await ui.loadPreview(); ui = render();
 assert.equal(ui.preview, null); assert.equal(ui.error, 'Nicht erreichbar');
+// A selection from Marketing Intelligence opens directly in review mode.
+state = []; refs = []; started = [];
+ctx.indexedArticle = source;
+const beforeIndex = apiCalls;
+ui = render();
+assert.equal(ui.mode, 'index');
+assert.deepEqual(ui.preview, source);
+assert.equal(ui.reviewed, false);
+await ui.start();
+assert.equal(started.length, 0);
+ui.setReviewed(true);
+await render().start();
+assert.deepEqual(started, [source]);
+assert.equal(apiCalls, beforeIndex);
 assert.match(modal, /textarea readOnly rows=\{10\} value=\{preview.contentMarkdown\}/);
 assert.doesNotMatch(modal, /dangerouslySetInnerHTML/);
 const view = readFileSync('src/components/ContentEngine/ContentEngineView.tsx', 'utf8');
