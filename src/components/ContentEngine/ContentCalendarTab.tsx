@@ -1,3 +1,4 @@
+import { PinCampaignPreview } from './PinCampaignPreview';
 import { PinVideoPreview } from './PinVideo';
 import { isEditablePinterestTarget } from '../../utils/pinterestTargetUrl';
 import { instagramPostsFor, youtubeVideosFor } from '../../utils/additionalSocialContent';
@@ -953,6 +954,23 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         </div>
       )}
 
+      {filteredItems.some(item => item.platform === 'PINTEREST') &&
+        <PinCampaignPreview settings={project.projectSettings} cards={filteredItems.filter(item => item.platform === 'PINTEREST').map((item, index) => {
+          const pin = project.pinterestPins[index];
+          const job = publishingJobs.find(job => matchesPublishingTarget(job, {
+            contentId: item.id, platform: item.platform, contentType: item.contentType, payload: item.payloadData,
+          }));
+          const payload = job ? job.payload : item.payloadData;
+          const status = job?.status || toCanonicalStatus(item.status);
+          return {
+            pin, index, title: payload?.title || pin.title, jobId: job?.id,
+            image: payload?.imageUrl || payload?.imageBase64, videoId: payload?.video?.id,
+            board: payload?.boardName, status: hubText((STATUS_CONFIG[status] || STATUS_CONFIG.GENERATING).label),
+            date: job ? formatLocalDateTime(job.scheduledAt) : pin.publishedAt ? formatLocalDateTime(pin.publishedAt)
+              : status === 'PUBLISHED' ? '' : item.scheduledDate,
+          };
+        })} />}
+
       {/* Content Assets List */}
       <div className="space-y-3">
         {filteredItems.map((item) => {
@@ -967,7 +985,8 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           return (
             <div
               key={item.id}
-              className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col items-stretch gap-4 transition-all hover:border-slate-300"
+              {...(item.platform === 'PINTEREST' ? { tabIndex: -1, id: 'pin-entry-' + project.pinterestPins.findIndex((pin,i) => (pin.id || 'pin_' + i) === item.id) } : {})}
+              className="scroll-mt-24 focus:ring-2 focus:ring-teal-600 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col items-stretch gap-4 transition-all hover:border-slate-300"
             >
               <div className="flex items-start gap-3.5 min-w-0">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${item.color}`}>

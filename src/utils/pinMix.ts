@@ -41,3 +41,27 @@ export async function renderBatch(
   }
   return next;
 }
+
+// Target counts include existing videos. Spread additions over the campaign
+// without changing any existing assignment or selecting a locked image.
+export function campaignMix(pins: PinterestPin[], target = Math.ceil(pins.length / 2)) {
+  const occupied: number[] = [];
+  const available: number[] = [];
+  pins.forEach((pin, i) => {
+    if (pin.video) occupied.push(i);
+    else if (canAnimate(pin)) available.push(i);
+  });
+  const result = new Set<number>();
+  const count = Math.min(available.length, Math.max(0, target - occupied.length));
+  if (!occupied.length) {
+    for (const i of videoPositions(available.length, count)) result.add(available[i]);
+    return result;
+  }
+  while (result.size < count) {
+    const distance = (i: number) => Math.min(...occupied.map(j => Math.abs(j - i)));
+    const best = available.reduce((a,b) => distance(a) >= distance(b) ? a : b);
+    occupied.push(best);
+    result.add(best);
+  }
+  return result;
+}

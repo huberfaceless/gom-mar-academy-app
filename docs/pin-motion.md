@@ -8,7 +8,13 @@ Der Export erstellt ein stummes H.264-Video mit 1080 × 1620 Pixeln und 24 Bilde
 
 „Mehrere Pins animieren“ öffnet eine Vorauswahl aller bearbeitbaren Bilder der Kampagne. Bereits veröffentlichte, eingeplante oder mit Videos versehene Pins bleiben unberührt. Unerwünschte Einträge abwählen. Die Vorlage lässt sich je Pin ändern, die Dauer gilt für die gesamte Auswahl. Listen ohne Stichpunkte verwenden eine Textanimation statt der Checkliste.
 
-„Videos speichern“ verarbeitet die Auswahl nacheinander. Erst nach allen Uploads wird die Kampagne aktualisiert. Bei Abbruch können bereits hochgeladene Dateien im Speicher verbleiben. Der separate Befehl „Mix anwenden“ kann dagegen bestehende Videos wieder durch Bilder ersetzen.
+„Videos speichern“ verarbeitet die Auswahl nacheinander. Erst nach allen Uploads wird die Kampagne aktualisiert. Bei Abbruch können bereits hochgeladene Dateien im Speicher verbleiben. Der separate Befehl „Mix ersetzen“ kann dagegen bestehende Videos wieder durch Bilder ersetzen.
+
+## Bild- und Videoanteil festlegen
+
+Unter „Mehrere Pins animieren“ zeigt „Videos insgesamt“ den aktuellen Anteil einschließlich gespeicherter und veröffentlichter Videos. Eine andere Anzahl verteilt neue Videos auf freie Positionen in der Pin-Reihenfolge. „50/50 vorschlagen“ wählt die Hälfte der Kampagne (aufgerundet), soweit die vorhandenen Videos und gesperrten Pins das erlauben. Die Angabe in Klammern zeigt das erreichbare Ergebnis. Die Auswahl kann anschließend von Hand verändert werden. Erst „Videos speichern“ erstellt die Videos.
+
+Unter „Kalender & Freigabe“ die „Pinterest-Vorschau“ aufklappen. Videos werden bei Bedarf per MP4-Schaltfläche geladen. „Zum Eintrag“ fokussiert die zugehörige Karte für die Einzelplanung. Entwurfstermine lösen keine Veröffentlichung aus.
 
 ## Einen Video-Pin planen
 
