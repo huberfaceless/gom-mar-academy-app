@@ -1,3 +1,5 @@
+import { PinVideoPreview } from './PinVideo';
+import { isEditablePinterestTarget } from '../../utils/pinterestTargetUrl';
 import { instagramPostsFor, youtubeVideosFor } from '../../utils/additionalSocialContent';
 import { buildSocialCaption } from '../../utils/socialCaption';
 import { SocialEditorialReviewModal } from './SocialEditorialReviewModal';
@@ -368,8 +370,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         targetUrl: pin.targetUrl,
         boardId: pin.pinterestBoardId,
         boardName: pin.board,
-        imageUrl: pin.imageUrl,
-        imageBase64: pin.imageBase64,
+        ...(pin.video ? { video: pin.video } : { imageUrl: pin.imageUrl, imageBase64: pin.imageBase64 }),
         tags: pin.keywords,
       },
     });
@@ -482,6 +483,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
     }
     if (item.platform === 'PINTEREST') {
       const pin = project.pinterestPins.find((entry, index) => (entry.id || `pin_${index}`) === item.id);
+      if (pin?.video) return item.payloadData;
       if (pin?.weeklyLayout !== undefined) {
         const canvas = document.createElement('canvas');
         await renderPinToCanvas(canvas, pin, project.projectSettings);
@@ -589,23 +591,28 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
       const updated = { ...project };
       if (updated.blogArticle) updated.blogArticle.status = 'approved';
       if (updated.pinterestPins) {
-        updated.pinterestPins = updated.pinterestPins.map((p) => ({ ...p, status: 'approved' }));
+        updated.pinterestPins = updated.pinterestPins.map((p) => isEditablePinterestTarget(p.status) ? { ...p, status: 'approved' } : p);
       }
       if (updated.youtubeVideo) updated.youtubeVideo.status = 'approved';
       updated.youtubeAdditionalVideos = updated.youtubeAdditionalVideos?.map(entry => ({ ...entry, video: { ...entry.video, status: 'approved' } }));
       if (updated.youtubeShorts) {
         updated.youtubeShorts = updated.youtubeShorts.map((s) => ({ ...s, status: 'approved' }));
       }
-      onUpdateProject(updated);
+      if (await onUpdateProject({ ...updated }) === false) {
+        setActionNotice({ text: hubText("Der Inhalt konnte nicht gespeichert werden."), type: 'warning' });
+        return;
+      }
 
       if (user?.uid) {
-        const supportedItems = items.filter(supportsPublishingQueue);
+        const supportedItems = items.filter(supportsPublishingQueue).filter(item =>
+          (item.platform !== 'PINTEREST' || (isEditablePinterestTarget(item.status) &&
+            !publishingJobs.some(j => j.platform === item.platform && j.contentId === item.id && ['PUBLISHED','PUBLISHING','SCHEDULED'].includes(j.status)))));
         let queuedCount = 0;
         let failedCount = 0;
         for (const item of supportedItems) {
           setEnqueueErrors(current => ({ ...current, [item.id]: '' }));
           try {
-            await PublishingService.enqueueJob(user.uid, {
+            const { publishingJob } = await PublishingService.enqueueJob(user.uid, {
               projectId: project.projectSettings.id,
               contentProjectId: project.id,
               contentId: item.id,
@@ -614,6 +621,10 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
               scheduledAt: toScheduledIso(item.scheduledDate),
               payload: await preparePayload(item),
             });
+            if (item.platform === 'PINTEREST') {
+              updated.pinterestPins = updated.pinterestPins.map((pin,index) => (pin.id || `pin_${index}`) === item.id
+                ? { ...pin, status: 'scheduled', scheduledDate: publishingJob.scheduledAt } : pin);
+            }
             queuedCount++;
           } catch (e) {
             failedCount++;
@@ -622,6 +633,10 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           }
         }
         await loadJobs();
+        if (queuedCount && await onUpdateProject({ ...updated }) === false) {
+          setActionNotice({ text: hubText("Der Auftragstermin wurde gespeichert, aber der Inhaltskalender konnte nicht aktualisiert werden. Bitte lade die Ansicht neu."), type: 'warning' });
+          return;
+        }
         setActionNotice({
           text: hubText("{0} Inhalte freigegeben: {1} unterstützte Inhalte eingereiht, {2} noch nicht automatisierbare Inhalte nicht eingereiht{3}.", items.length, queuedCount, items.length - supportedItems.length, failedCount > 0 ? hubText(', {0} Aufträge fehlgeschlagen', failedCount) : ''),
           type: failedCount > 0 ? 'warning' : 'success',
@@ -976,6 +991,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                   <h4 className="text-sm font-bold text-slate-900 break-words mt-0.5">
                     {item.title}
                   </h4>
+                  {item.platform === 'PINTEREST' && <PinVideoPreview id={(matchingJob ? matchingJob.payload : item.payloadData)?.video?.id}/>}
                   {item.targetUrl && (
                     <p className="text-[11px] text-slate-400 break-all mt-0.5">{hubText("Ziel-URL:")}{' '}{item.targetUrl}
                     </p>

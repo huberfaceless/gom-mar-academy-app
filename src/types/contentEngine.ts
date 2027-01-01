@@ -111,7 +111,9 @@ export type PinTemplateStyle =
 
 export type PinColorTheme = 'emerald' | 'teal' | 'coral' | 'amber' | 'berry' | 'dark' | 'ocean';
 
+export type PinVideo = { id: string; style: import('../utils/pinMotion').Style; seconds: import('../utils/pinMotion').Duration };
 export interface PinterestPin {
+  video?: PinVideo | null;
   /** Index of a weekly layout. Null selects a custom template for this generated pin. */
   weeklyLayout?: number | null;
   publishedAt?: string;
@@ -305,6 +307,7 @@ export interface PublishingJob {
   lastError?: string;
   nextAttemptAt?: string;
   payload?: {
+    video?: PinVideo;
     title: string;
     description?: string;
     targetUrl?: string;

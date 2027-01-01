@@ -1,3 +1,4 @@
+import { PinVideoPreview } from './ContentEngine/PinVideo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Plus, ExternalLink, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -97,7 +98,7 @@ export function PublicationCalendarView() {
   const undated = filters.filter(e => !e.at);
   const moveMonth = (offset: number) => { setMonth(new Date(month.getFullYear(), month.getMonth() + offset, 1, 12)); setDay(''); };
   const renderEntry = (entry: PublicationEntry) => <article key={entry.id} className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-4">
-    <CalendarThumbnail key={entry.id} entry={entry} label={copy.noImage} />
+    {entry.videoId ? <PinVideoPreview id={entry.videoId}/> : <CalendarThumbnail key={entry.id} entry={entry} label={copy.noImage} />}
     <div className="min-w-0 flex-1 space-y-2">
       <div className="flex flex-wrap gap-2 text-xs"><span className={`rounded-full border px-2 py-1 font-bold ${statusColors[entry.status]}`}>{copy[entry.status]}</span><span className="py-1 font-bold text-slate-600">{entry.platform}</span><span className="py-1 text-slate-500">{entry.projectName}</span></div>
       <h3 className="break-words font-bold text-slate-900">{entry.title}</h3>

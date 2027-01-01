@@ -1,3 +1,4 @@
+import { loadPin } from './PinVideo';
 import { calendarDate } from '../../utils/publicationCalendar';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
 import React, { useState, useEffect } from 'react';
@@ -70,6 +71,13 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
+    setPreviewDataUrl(null);
+    if (pin.video) {
+      let url = '';
+      loadPin(pin.video.id).then(blob => { if (active) setPreviewDataUrl(url = URL.createObjectURL(blob)); })
+        .catch(() => { if (active) setPublishError({de:'Video nicht verfügbar',en:'Video unavailable',pl:'Film niedostępny'}[language]); });
+      return () => { active = false; if (url) URL.revokeObjectURL(url); };
+    }
     const canvas = document.createElement('canvas');
     renderPinToCanvas(canvas, pin, projectSettings)
       .then(() => { if (active) setPreviewDataUrl(canvas.toDataURL('image/png', 0.9)); })
@@ -167,7 +175,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
     const res = await pinterestService.publishPin(
       pin,
       selectedBoardId,
-      previewDataUrl || undefined,
+      pin.video ? undefined : previewDataUrl || undefined,
       environment
     );
 
@@ -322,7 +330,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 p-4 bg-slate-50 rounded-xl border border-slate-200 items-center">
             {previewDataUrl && (
               <div className="sm:col-span-4 aspect-[2/3] w-28 mx-auto sm:mx-0 rounded-lg overflow-hidden border border-slate-300 shadow-xs">
-                <img src={previewDataUrl} alt={hubText("Pin-Vorschau")} className="w-full h-full object-cover" />
+                {pin.video ? <video src={previewDataUrl} controls playsInline className="w-full"/> : <img src={previewDataUrl} alt={hubText("Pin-Vorschau")} className="w-full h-full object-cover" />}
               </div>
             )}
             <div className={previewDataUrl ? 'sm:col-span-8 space-y-1.5' : 'sm:col-span-12 space-y-1.5'}>

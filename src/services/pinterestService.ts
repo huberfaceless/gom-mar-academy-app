@@ -110,7 +110,8 @@ export const pinterestService = {
         body: JSON.stringify({
           boardId,
           environment,
-          pinData: {
+          pinData: pinData.video ? { id: pinData.id, title: pinData.title, description: pinData.description,
+            targetUrl: pinData.targetUrl, video: pinData.video } : {
             ...pinData,
             imageBase64,
           },

@@ -1,0 +1,98 @@
+import { createHash } from 'node:crypto';
+import { GoogleAuth } from 'google-auth-library';
+import { publishMediaOnce, PinUncertain } from './instagramPublishingGuard.js';
+import { pinterestApiBase, type PinterestEnvironment } from '../src/utils/pinterestEnvironment.js';
+import { resolvePinterestTargetUrl } from '../src/utils/pinterestTargetUrl.js';
+import type { PublishingJob } from '../src/types/contentEngine.js';
+
+const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+async function credential() {
+  const token = await auth.getAccessToken();
+  if (!token) throw new Error('Zugriff fehlt');
+  return token;
+}
+const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+export function objectName(uid: string, id: string) {
+  if (!uid || typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Ungültige Video-ID');
+  return encodeURIComponent('pin-videos/' + digest(uid) + '/' + id + '.mp4');
+}
+const bucket = (project: string) => encodeURIComponent(process.env.PIN_VIDEO_BUCKET || process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || project + '.firebasestorage.app');
+const limit = 16 * 1024 * 1024;
+export async function validateVideo(bytes: Buffer) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > limit || bytes.toString('ascii', 4, 8) !== 'ftyp') throw new Error('MP4 erforderlich');
+  const { Input, MP4, BufferSource } = await import('mediabunny');
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || (await input.getTracks()).length !== 1 || await track.getCodec() !== 'avc'
+      || await track.getDisplayWidth() !== 1080 || await track.getDisplayHeight() !== 1620
+      || ![6,10,15].includes(Math.round(await input.computeDuration()))) throw new Error('Ungültiges Pin-Format');
+  } finally { input.dispose(); }
+}
+export async function saveVideo(project: string, uid: string, bytes: Buffer) {
+  await validateVideo(bytes);
+  const id = digest(bytes);
+  const url = 'https://storage.googleapis.com/upload/storage/v1/b/' + bucket(project) + '/o?uploadType=media&ifGenerationMatch=0&name=' + objectName(uid,id);
+  const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + await credential(), 'Content-Type': 'video/mp4' },
+    body: new Uint8Array(bytes), redirect: 'error', signal: AbortSignal.timeout(30000) });
+  if (!res.ok && res.status !== 412) throw new Error('Speicherung fehlgeschlagen');
+  return id;
+}
+export async function readVideo(project: string, uid: string, id: string) {
+  const url = 'https://storage.googleapis.com/storage/v1/b/' + bucket(project) + '/o/' + objectName(uid,id) + '?alt=media';
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + await credential() }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (!res.ok || Number(res.headers.get('content-length')) > limit) throw new Error('Video fehlt');
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (bytes.length > limit || digest(bytes) !== id) throw new Error('Video beschädigt');
+  return bytes;
+}
+
+export async function uploadMedia(api: (path: string, body?: object) => Promise<any>, bytes: Buffer, pause = () => new Promise<void>(done => setTimeout(done, 2000))) {
+  const { media_id, upload_url, upload_parameters } = await api('/media', { media_type: 'video' });
+  const url = new URL(upload_url);
+  if (!/^\d+$/.test(media_id) || url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !/^pinterest-media-upload\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(url.hostname)) throw new Error('Upload abgelehnt');
+  const form = new FormData();
+  for (const [key,value] of Object.entries(upload_parameters)) {
+    if (typeof value !== 'string' || key === 'file') throw new Error('Uploadparameter ungültig');
+    form.append(key,value);
+  }
+  form.append('file', new Blob([new Uint8Array(bytes)], { type: 'video/mp4' }), 'pin.mp4');
+  const response = await fetch(url, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error('Upload fehlgeschlagen');
+  for (let i=0; i<15; i++) {
+    await pause();
+    const { status } = await api('/media/' + media_id);
+    if (status === 'succeeded') return String(media_id);
+    if (!['registered','processing'].includes(status)) break;
+  }
+  throw new Error('Video nicht bereit');
+}
+
+export async function publishVideo(project: string, uid: string, token: string | undefined, env: PinterestEnvironment, pinId: string, data: NonNullable<PublishingJob['payload']>) {
+  try {
+    if (!token || !pinId || !data.video || !data.title || !data.boardId || !/^\d+$/.test(data.boardId)) throw new Error();
+    const id = data.video.id;
+    objectName(uid,id);
+    const link = resolvePinterestTargetUrl(data.targetUrl);
+    const api = async (path: string, body?: object) => {
+      const res = await fetch(pinterestApiBase(env) + path, { method: body ? 'POST' : 'GET', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error('Pinterest-Fehler');
+      return res.json();
+    };
+    const published = await publishMediaOnce(project, uid, JSON.stringify([env,pinId,id]),
+      async () => uploadMedia(api, await readVideo(project,uid,id)), async media_id => {
+        const pin = await api('/pins', { board_id: data.boardId, title: data.title.slice(0,100),
+          description: (data.description || '').slice(0,500), ...(link ? { link } : {}),
+          media_source: { source_type: 'video_id', media_id, cover_image_key_frame_time: 0 } });
+        if (!/^\d+$/.test(pin.id)) throw new Error();
+        return { id: String(pin.id), url: 'https://www.pinterest.com/pin/' + pin.id + '/' };
+      }, credential, 'Pinterest');
+    return { success: true, status: 'PUBLISHED' as const, publishedUrl: published.url, externalId: published.id };
+  } catch (e) {
+    return { success: false, status: 'FAILED' as const, publicationUncertain: e instanceof PinUncertain,
+      error: e instanceof PinUncertain ? e.message : 'Pinterest-Video konnte nicht veröffentlicht werden. Verbindung, Video und Pinnwand prüfen.' };
+  }
+}

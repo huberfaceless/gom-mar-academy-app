@@ -92,6 +92,8 @@ const { default: vm } = await import('node:vm');
 const fixture = { ...data, entries: data.entries.map(e => e.id === 'job:confirmed' ? { ...e, at: new Date().toISOString() } : e) };
 const uiBundle = await build({ entryPoints: ['src/components/PublicationCalendarView.tsx'], bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react'], plugins: [{ name: 'calendar-ui', setup(builder) {
   const mocks: Record<string,string> = {
+    '../../services/authenticatedFetch': 'export const authenticatedFetch = async () => { throw new Error() };',
+    '../../i18n/useContentHubCopy': 'export const useContentHubCopy = () => ({language:globalThis.__language});',
     '../context/AuthContext': 'export const useAuth = () => ({user:{uid:"owner"}});',
     '../context/LanguageContext': 'export const useLanguage = () => ({language:globalThis.__language});',
     '../services/publicationCalendarService': 'export const loadPublicationCalendar = async () => ({}); export const calendarRequest = async () => ({});',

@@ -38,8 +38,9 @@ try {
   const bundled = await build({
     entryPoints: ['src/services/serverSchedulerWorker.ts'], bundle: true, write: false, format: 'esm', platform: 'node',
     plugins: [{ name: 'isolated-publishing-access', setup(builder) {
-      builder.onResolve({ filter: /(?:firebaseMembershipAdmin|publishingQueueAdmin|youtubeConnectionAdmin|pinterestConnectionAdmin|instagramPublishingGuard|instagramConnectionAdmin|emailCampaignDeliveryAdmin|publishingService)(?:\.js)?$/ }, args => ({ path: args.path, namespace: 'access-mock' }));
+      builder.onResolve({ filter: /(?:pinVideo|firebaseMembershipAdmin|publishingQueueAdmin|youtubeConnectionAdmin|pinterestConnectionAdmin|instagramPublishingGuard|instagramConnectionAdmin|emailCampaignDeliveryAdmin|publishingService)(?:\.js)?$/ }, args => ({ path: args.path, namespace: 'access-mock' }));
       builder.onLoad({ filter: /.*/, namespace: 'access-mock' }, args => {
+        if (args.path.includes('pinVideo')) return { contents: 'export const publishVideo = async () => { throw new Error() }', loader: 'js' };
         if (args.path.includes('instagramPublishingGuard')) return { contents: 'export class InstagramPublicationUncertainError extends Error {}', loader: 'js' };
         if (args.path.endsWith('publishingService')) return { contents: 'export const PublishingService = globalThis.__publishingAccessAudit.PublishingService;', loader: 'js' };
         const exports = args.path.includes('publishingQueueAdmin') ? ['listServerPublishingJobs', 'claimServerPublishingJob', 'saveServerPublishingJob', 'syncServerPublishingOutcome']

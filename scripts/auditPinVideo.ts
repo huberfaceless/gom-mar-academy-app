@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { GoogleAuth } from 'google-auth-library';
+import { objectName, publishVideo, uploadMedia, validateVideo } from '../server/pinVideo';
+import { requirePublishingMember } from '../server/publishingMemberAccess';
+import { preparePinterestQueuePayload } from '../src/utils/pinterestQueuePayload';
+import { buildPublicationEntries } from '../src/utils/publicationCalendar';
+import { videoPositions } from '../src/utils/pinMix';
+
+const bytes = Buffer.from('Testdaten');
+const id = createHash('sha256').update(bytes).digest('hex');
+const video = { id, style: 'zoom', seconds: 6 } as const;
+assert.notEqual(objectName('a',id),objectName('b',id));
+assert.throws(() => objectName('a','../b'));
+await assert.rejects(validateVideo(bytes));
+await assert.rejects(requirePublishingMember('test','a', async () => ({
+  uid:'a', email:'member@example.org', emailVerified:true, tier:'PRO', role:'member',
+} as any), {}, true));
+for (let total=1; total<=40; total++) for (let count=0; count<=total; count++) {
+  const positions = videoPositions(total,count);
+  assert.equal(positions.size,count);
+  assert.ok([...positions].every(i => i>=0 && i<total));
+}
+const payload = await preparePinterestQueuePayload({ title:'Test', boardId:'123', video, imageUrl:'https://example.org/', imageBase64:'bad' });
+assert.equal(payload.imageUrl,undefined);
+assert.equal(payload.imageBase64,undefined);
+const [entry] = buildPublicationEntries([],[],[{id:'test',platform:'PINTEREST',status:'SCHEDULED',payload} as any],[]);
+assert.equal(entry.videoId,id);
+assert.equal(entry.imageJobId,undefined);
+
+const originalFetch = globalThis.fetch;
+const originalToken = GoogleAuth.prototype.getAccessToken;
+const documents = new Map<string,string>();
+const media = { media_id:'456', upload_url:'https://pinterest-media-upload.s3-accelerate.amazonaws.com/', upload_parameters:{key:'test'} };
+let pins = 0, uploads = 0, uncertain = false;
+try {
+  GoogleAuth.prototype.getAccessToken = async () => 'mock';
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'firestore.googleapis.com') {
+      if (init?.method === 'PATCH') documents.set(url.pathname,String(init.body));
+      return new Response(documents.get(url.pathname),{status: documents.has(url.pathname) ? 200 : 404});
+    }
+    if (url.hostname === 'storage.googleapis.com') {
+      assert.ok(url.pathname.endsWith(objectName('a',id)));
+      return new Response(bytes);
+    }
+    if (url.href === media.upload_url) {
+      assert.equal(init?.headers,undefined);
+      assert.equal(init?.redirect,'error');
+      assert.ok(init?.body instanceof FormData && init.body.get('file') instanceof Blob);
+      uploads++;
+      return new Response();
+    }
+    assert.equal(url.hostname,'api-sandbox.pinterest.com');
+    if (url.pathname === '/v5/media') return Response.json(media);
+    if (url.pathname === '/v5/media/456') return Response.json({status:'succeeded'});
+    assert.equal(url.pathname,'/v5/pins');
+    assert.deepEqual(JSON.parse(String(init?.body)).media_source,{ source_type:'video_id', media_id:'456', cover_image_key_frame_time:0 });
+    pins++;
+    if (uncertain) throw new Error();
+    return Response.json({id:'789'});
+  };
+  await assert.rejects(uploadMedia(async () => ({...media, upload_url:'https://localhost/'}),bytes));
+  assert.equal(uploads,0);
+  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'failed'},bytes,async()=>{}));
+  let polls = 0;
+  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'processing'},bytes,async()=>{polls++;}));
+  assert.equal(polls,15);
+  const post = (key:string) => publishVideo('test','a','mock','sandbox',key,payload);
+  assert.equal((await post('pin')).externalId,'789');
+  assert.equal((await post('pin')).externalId,'789');
+  assert.equal(pins,1);
+  uncertain = true;
+  assert.equal((await post('other')).publicationUncertain,true);
+  assert.equal((await post('other')).publicationUncertain,true);
+  assert.equal(pins,2);
+} finally {
+  globalThis.fetch = originalFetch;
+  GoogleAuth.prototype.getAccessToken = originalToken;
+}
+console.log('Video-Mix, Rechte, Kalender, Upload, Zeitlimit und Doppelpostschutz geprüft.');

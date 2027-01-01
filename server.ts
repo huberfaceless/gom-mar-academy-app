@@ -645,6 +645,22 @@ async function startServer() {
     });
   });
 
+  app.post('/api/content-engine/pin-videos', requireVerifiedMember, requireAcademyAdmin,
+    express.raw({ type: 'video/mp4', limit: '16mb', inflate: false }), async (req,res) => {
+      try {
+        const { saveVideo } = await import('./server/pinVideo.js');
+        const id = await saveVideo(FIREBASE_PROJECT_ID, (req as FirebaseRequest).firebaseUser!.sub, req.body);
+        res.set('Cache-Control','private, no-store').json({ id });
+      } catch { res.status(422).json({ error: 'Pin-Video konnte nicht gespeichert werden.' }); }
+    });
+  app.get('/api/content-engine/pin-videos/:id', requireVerifiedMember, requireAcademyAdmin, async (req,res) => {
+    try {
+      const { readVideo } = await import('./server/pinVideo.js');
+      const data = await readVideo(FIREBASE_PROJECT_ID, (req as FirebaseRequest).firebaseUser!.sub, String(req.params.id));
+      res.set('Cache-Control','private, no-store').type('video/mp4').send(data);
+    } catch { res.sendStatus(404); }
+  });
+
   const marketingIndex = marketingHandler(
     req => (req as FirebaseRequest).firebaseUser?.sub, firestoreIndex(FIREBASE_PROJECT_ID),
   );
@@ -3396,8 +3412,17 @@ Antworte im JSON-Format:
 
       const userId = (req as FirebaseRequest).firebaseUser?.sub;
       if (!userId) return void res.status(401).json({ error: 'Mitglied konnte nicht bestätigt werden.' });
+      if (pinData.video != null && !isAcademyAdminToken((req as FirebaseRequest).firebaseUser)) return void res.sendStatus(403);
       const accessToken = await loadPinterestAccessToken(FIREBASE_PROJECT_ID, userId, res.locals.pinterestEnvironment);
 
+      if (pinData.video != null) {
+        const { publishVideo } = await import('./server/pinVideo.js');
+        const result = await publishVideo(FIREBASE_PROJECT_ID, userId, accessToken, res.locals.pinterestEnvironment,
+          pinData.id, { ...pinData, targetUrl, boardId });
+        if (!result.success) return void res.status(502).json({ error: result.error });
+        return void res.json({ success: true, environment: res.locals.pinterestEnvironment,
+          publishedPin: { id: result.externalId, pin_url: result.publishedUrl, title: pinData.title } });
+      }
       // Genuine Pinterest API v5 Pin Creation
       const payload: Record<string, unknown> = {
         title: pinData.title.slice(0, 100),

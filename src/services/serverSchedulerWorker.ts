@@ -203,7 +203,8 @@ export class ServerSchedulerWorker {
 
         // Check the current account after claiming, before loading platform credentials or publishing.
         try {
-          await requirePublishingMember(process.env.VITE_FIREBASE_PROJECT_ID || 'gom-mar-akademie', claimedJob.userId, undefined, { id: claimedJob.projectId, targetUrl: claimedJob.payload?.targetUrl });
+          await requirePublishingMember(process.env.VITE_FIREBASE_PROJECT_ID || 'gom-mar-akademie', claimedJob.userId, undefined, { id: claimedJob.projectId, targetUrl: claimedJob.payload?.targetUrl },
+            claimedJob.platform === 'PINTEREST' && claimedJob.payload?.video != null);
         } catch (error: unknown) {
           const denied = error instanceof PublishingAccessDeniedError;
           const blockedJob: PublishingJob = {
@@ -305,6 +306,11 @@ export class ServerSchedulerWorker {
                 publicationUncertain: error instanceof InstagramPublicationUncertainError,
               };
             }
+          },
+          async videoJob => {
+            const { publishVideo } = await import('../../server/pinVideo.js');
+            return publishVideo(process.env.VITE_FIREBASE_PROJECT_ID || 'gom-mar-akademie', videoJob.userId,
+              pinterestToken, 'production', videoJob.contentId, videoJob.payload!);
           },
         );
         await saveServerPublishingJob(finalizedJob, claimResult.updateTime);

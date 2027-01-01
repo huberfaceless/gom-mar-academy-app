@@ -42,7 +42,7 @@ export function createPublicationCalendarStore(project: string, request: typeof 
       const [p, c, j, m] = await Promise.all([
         ownRows('projects', uid, ['name', 'websiteUrl', 'defaultTargetUrl', 'deletedAt']),
         ownRows('contentProjects', uid, ['projectSettings', 'topic', 'deletedAt', 'campaignSource', 'blogArticle.title', 'blogArticle.status', 'blogArticle.publishedUrl', 'blogArticle.publishedAt', 'blogArticle.wordpressImage', 'pinterestPins', 'instagramPosts']),
-        ownRows('publishingJobs', uid, ['projectId', 'contentProjectId', 'contentId', 'platform', 'contentType', 'status', 'publishedAt', 'publishedUrl', 'scheduledAt', 'updatedAt', 'payload.title', 'payload.targetUrl', 'payload.imageUrl', 'executionLogs']),
+        ownRows('publishingJobs', uid, ['projectId', 'contentProjectId', 'contentId', 'platform', 'contentType', 'status', 'publishedAt', 'publishedUrl', 'scheduledAt', 'updatedAt', 'payload.video', 'payload.title', 'payload.targetUrl', 'payload.imageUrl', 'executionLogs']),
         ownRows('publicationCalendarEntries', uid),
       ]);
       const projects = p.rows.filter(row => canUseContentProject(row, admin));
