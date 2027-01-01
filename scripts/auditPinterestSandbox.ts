@@ -119,7 +119,7 @@ try {
   const context = vm.createContext({
     app: { post: (_path: string, ...handlers: any[]) => { handler = handlers.at(-1); } },
     requireVerifiedMember: [], requireProMember() {}, requireContentProjectAccess() {},
-    resolvePinterestTargetUrl, pinterestApiBase, FIREBASE_PROJECT_ID: 'project', console,
+    isAcademyAdminToken: () => true, resolvePinterestTargetUrl, pinterestApiBase, FIREBASE_PROJECT_ID: 'project', console,
     loadPinterestAccessToken: async (_project: string, _user: string, environment: string) => { credentialEnvironment = environment; return environment + '-access'; },
     fetch: async (url: string, request: any) => { destination = url; body = JSON.parse(request.body); return Response.json({ id: 'pin-42', title: 'Test' }); },
   });
@@ -137,6 +137,14 @@ try {
     assert.equal(body.board_id, environment + '-board');
     assert.equal(body.link, 'https://example.com/');
   }
+  destination = ''; credentialEnvironment = '';
+  let blocked: any;
+  await handler({ firebaseUser: { sub: 'owner' }, body: { boardId: '123', pinData: { title: 'Video', video: {id:'test'}, imageUrl:'https://example.com/image.jpg' } } }, {
+    locals: { pinterestEnvironment: 'sandbox' }, status(code:number) { assert.equal(code,422); return this; }, json(value:any) { blocked = value; },
+  });
+  assert.equal(blocked.phase,'sandboxVideo');
+  assert.equal(destination,'');
+  assert.equal(credentialEnvironment,'');
   // Browser transport must carry the environment for every operation, without tokens.
   const requests: any[] = [];
   (globalThis as any).__sandboxFetch = async (url: string, request: any) => {

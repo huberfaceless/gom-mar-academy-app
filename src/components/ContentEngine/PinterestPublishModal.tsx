@@ -50,6 +50,8 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
     }
   }, [isOpen]);
   const isSandbox = environment === 'sandbox';
+  const sandboxVideo = isSandbox && pin.video != null;
+  const previewOnly = { de: 'Nur Videovorschau', en: 'Video preview only', pl: 'Tylko podgląd filmu' }[language];
   const [retry, setRetry] = useState(0);
   const [boardsVerified, setBoardsVerified] = useState(false);
   const [accountConfig, setAccountConfig] = useState<PinterestAccountConfig>({ accessToken: '', isConnected: false });
@@ -187,6 +189,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
   };
 
   const handlePublish = async () => {
+    if (sandboxVideo) return;
     if (!selectedBoardId) {
       setPublishError(hubText("Bitte wähle ein Pinterest Board aus."));
       return;
@@ -246,7 +249,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold">{isSandbox ? 'Pinterest-Sandbox-Test' : hubText("Pinterest-Veröffentlichung")}</h3>
-              <p className="text-xs text-rose-100">{isSandbox ? hubText("Test-Pin erstellen – nur für dich sichtbar") : hubText("Pin #{0} direkt auf Pinterest veröffentlichen", pin.angle.toUpperCase())}</p>
+              <p className="text-xs text-rose-100">{sandboxVideo ? previewOnly : isSandbox ? hubText("Test-Pin erstellen – nur für dich sichtbar") : hubText("Pin #{0} direkt auf Pinterest veröffentlichen", pin.angle.toUpperCase())}</p>
             </div>
           </div>
           <button
@@ -270,7 +273,13 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
               <option value="sandbox">{hubText("Sandbox – privater Test mit Trial-Zugriff")}</option>
             </select>
           </label>
-          {isSandbox && (
+          {sandboxVideo ? (
+            <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              {{ de: 'Pinterest unterstützt in der Sandbox keine Video-Pins. Dein Video bleibt gespeichert. Für einen privaten Test wähle einen Bild-Pin.',
+                 en: 'Pinterest does not support video Pins in the sandbox. Your video stays saved. Choose an image Pin for a private test.',
+                 pl: 'Pinterest nie obsługuje pinów wideo w piaskownicy. Film pozostaje zapisany. Do prywatnego testu wybierz pin z obrazem.' }[language]}
+            </div>
+          ) : isSandbox && (
             <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{hubText("Testmodus: Verbinde Pinterest für die Sandbox und erstelle dort eine eigene Test-Pinnwand. Test-Pins sind nur für dich sichtbar. Die öffentliche Planung im Kalender verwendet weiterhin die Produktion.")}</div>
           )}
           {/* Pinterest Account Connection State */}
@@ -430,7 +439,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
           <button
             type="button"
             onClick={handlePublish}
-            disabled={isPublishing || isTestingToken || isLoadingBoards || isSubmittingBoard || !accountConfig.isConnected || !selectedBoardId || !previewDataUrl || Boolean(publishSuccess)}
+            disabled={sandboxVideo || isPublishing || isTestingToken || isLoadingBoards || isSubmittingBoard || !accountConfig.isConnected || !selectedBoardId || !previewDataUrl || Boolean(publishSuccess)}
             className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-rose-600/20 flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
           >
             {isPublishing ? (
@@ -441,7 +450,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
             ) : (
               <>
                 <Share2 className="w-4 h-4" />
-                <span>{isSandbox ? hubText("Test-Pin in Sandbox erstellen") : hubText("Jetzt Pin live veröffentlichen 🚀")}</span>
+                <span>{sandboxVideo ? previewOnly : isSandbox ? hubText("Test-Pin in Sandbox erstellen") : hubText("Jetzt Pin live veröffentlichen 🚀")}</span>
               </>
             )}
           </button>
