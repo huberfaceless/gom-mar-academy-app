@@ -1,3 +1,4 @@
+import { canAnimate } from '../../utils/pinMix';
 import { PinMix, PinVideoPreview } from './PinVideo';
 import { isVital50Project } from '../../utils/contentProjectAccess';
 import { pinBrandText } from '../../utils/pinBranding';
@@ -50,6 +51,7 @@ import { pinterestTrackingUrl, resolvePinterestTargetUrl, isEditablePinterestTar
 import { PinterestPublishModal } from './PinterestPublishModal';
 import { PinterestImagePickerModal } from './PinterestImagePickerModal';
 
+const PinBatch = React.lazy(() => import('./PinMotionStudio').then(m => ({ default: m.PinBatch })));
 const PinMotionStudio = React.lazy(() => import('./PinMotionStudio'));
 
 interface PinterestPinsTabProps {
@@ -137,6 +139,7 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
   projectSettings = DEFAULT_PROJECT_SETTINGS,
 }) => {
   const { language, hubText } = useContentHubCopy();
+  const [batchOpen, setBatchOpen] = useState(false);
   const [motionOpen, setMotionOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [selectedPinIndex, setSelectedPinIndex] = useState<number>(0);
@@ -412,6 +415,15 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
             {activePin.video && <><PinVideoPreview key={activePin.video.id} id={activePin.video.id}/>
               {canEditTarget && <button type="button" className="text-xs underline" onClick={() => handleUpdateActivePin({video:null})}>
                 {{de:'Bild verwenden',en:'Use image',pl:'Użyj obrazu'}[language]}</button>}</>}
+            <button type="button" disabled={isRenderingCanvas || isGenerating || !pins.some(canAnimate)}
+              className="w-full rounded-xl border border-teal-800 p-3 text-sm font-bold text-teal-900 disabled:opacity-50"
+              onClick={() => setBatchOpen(true)}>
+              {{de:'Mehrere Pins animieren', en:'Animate multiple Pins', pl:'Animuj kilka pinów'}[language]}
+            </button>
+            {batchOpen && <React.Suspense fallback={<progress/>}>
+              <PinBatch key={JSON.stringify([userId, contentProjectId])} pins={pins} settings={projectSettings}
+                save={onChange} close={() => setBatchOpen(false)} />
+            </React.Suspense>}
             <PinMix pins={pins} settings={projectSettings} save={onChange}/>
             {motionOpen && <React.Suspense fallback={<progress />}>
               <PinMotionStudio key={JSON.stringify([userId, activePin.id])} pin={activePin}
