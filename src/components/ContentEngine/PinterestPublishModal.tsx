@@ -224,7 +224,8 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
         upload: ['The MP4 upload to Pinterest failed.', 'Nie udało się przesłać MP4 do Pinteresta.'],
         status: ['Could not check video processing status.', 'Nie udało się sprawdzić stanu filmu.'],
         rejected: ['Pinterest reported a video processing failure.', 'Pinterest zgłosił błąd przetwarzania filmu.'],
-        pending: ['Processing is still unconfirmed. No Pin was requested.', 'Przetwarzanie nadal niepotwierdzone. Nie wysłano żądania utworzenia pina.'],
+        cache: ['Could not read or save upload status. No Pin was requested.', 'Nie udało się odczytać lub zapisać stanu przesyłania. Nie wysłano żądania utworzenia pina.'],
+        pending: ['No Pin requested. Retrying with the same board checks the upload and creates the Pin if ready.', 'Nie wysłano żądania utworzenia pina. Ponowna próba na tej samej tablicy sprawdzi film i utworzy pin, gdy będzie gotowy.'],
         storage: ['Could not load the saved video.', 'Nie udało się pobrać zapisanego filmu.'],
       };
       const translated = res.phase && language !== 'de' ? videoErrors[res.phase]?.[language === 'pl' ? 1 : 0] : undefined;
