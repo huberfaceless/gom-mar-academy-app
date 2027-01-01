@@ -3426,6 +3426,9 @@ Antworte im JSON-Format:
       const userId = (req as FirebaseRequest).firebaseUser?.sub;
       if (!userId) return void res.status(401).json({ error: 'Mitglied konnte nicht bestätigt werden.' });
       if (pinData.video != null && !isAcademyAdminToken((req as FirebaseRequest).firebaseUser)) return void res.sendStatus(403);
+      if (pinData.video != null && res.locals.pinterestEnvironment === 'sandbox') {
+        return void res.status(422).json({ phase: 'sandboxVideo', error: 'Pinterest unterstützt keine Video-Pins in der Sandbox.' });
+      }
       const accessToken = await loadPinterestAccessToken(FIREBASE_PROJECT_ID, userId, res.locals.pinterestEnvironment);
 
       if (pinData.video != null) {

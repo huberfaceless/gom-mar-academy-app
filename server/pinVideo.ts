@@ -159,6 +159,9 @@ export async function uploadMedia(api: MediaApi, bytes: Buffer | (() => Promise<
 
 export async function publishVideo(project: string, uid: string, token: string | undefined, env: PinterestEnvironment, pinId: string, data: NonNullable<PublishingJob['payload']>) {
   try {
+    // https://developer.pinterest.com/docs/developer-tools/sandbox/ — Sandbox limitations
+    if (env === 'sandbox') return { success: false, status: 'FAILED' as const, phase: 'sandboxVideo',
+      error: 'Pinterest unterstützt keine Video-Pins in der Sandbox.' };
     if (!token || !pinId || !data.video || !data.title || !data.boardId || !/^\d+$/.test(data.boardId)) throw new Error();
     const id = data.video.id;
     objectName(uid,id);

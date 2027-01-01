@@ -55,7 +55,7 @@ try {
       uploads++;
       return new Response();
     }
-    assert.equal(url.hostname,'api-sandbox.pinterest.com');
+    assert.equal(url.hostname,'api.pinterest.com');
     if (url.pathname === '/v5/media') return Response.json(media);
     if (url.pathname === '/v5/media/456') return Response.json({status:'succeeded'});
     assert.equal(url.pathname,'/v5/pins');
@@ -96,7 +96,14 @@ try {
   assert.equal(uploads,initialUploads+1);
   await assert.rejects(uploadMedia(async()=>({status:'failed'}),noRead,async()=>{},checkpoint), /fehlgeschlagen gemeldet/);
   assert.equal(savedId,undefined);
-  const post = (key:string) => publishVideo('test','a','mock','sandbox',key,payload);
+  const before = uploads;
+  const blocked = await publishVideo('test','a','mock','sandbox','pin',payload);
+  assert.equal(blocked.phase,'sandboxVideo');
+  assert.equal(uploads,before);
+  assert.equal(documents.size,0);
+  assert.equal(pins,0);
+  // Only the mocked transport is used for production routing.
+  const post = (key:string) => publishVideo('test','a','mock','production',key,payload);
   assert.equal((await post('pin')).externalId,'789');
   assert.equal((await post('pin')).externalId,'789');
   assert.equal(pins,1);
