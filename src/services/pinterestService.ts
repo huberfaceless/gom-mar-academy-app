@@ -102,7 +102,7 @@ export const pinterestService = {
     boardId: string,
     imageBase64?: string,
     environment: PinterestEnvironment = 'production'
-  ): Promise<{ success: boolean; publishedPin?: { id: string; pin_url: string; title: string; created_at?: string }; environment?: PinterestEnvironment; error?: string }> {
+  ): Promise<{ success: boolean; phase?: string; publishedPin?: { id: string; pin_url: string; title: string; created_at?: string }; environment?: PinterestEnvironment; error?: string }> {
     try {
       const res = await authenticatedFetch('/api/pinterest/publish-pin', {
         method: 'POST',
@@ -120,7 +120,7 @@ export const pinterestService = {
 
       const data = await res.json();
       if (!res.ok) {
-        return { success: false, error: data.error || 'Veröffentlichung fehlgeschlagen.' };
+        return { success: false, phase: data.phase, error: data.error || 'Veröffentlichung fehlgeschlagen.' };
       }
       return { success: true, publishedPin: data.publishedPin, environment: data.environment || 'production' };
     } catch (err: unknown) {

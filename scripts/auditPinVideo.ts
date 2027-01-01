@@ -66,10 +66,17 @@ try {
   };
   await assert.rejects(uploadMedia(async () => ({...media, upload_url:'https://localhost/'}),bytes));
   assert.equal(uploads,0);
-  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'failed'},bytes,async()=>{}));
+  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'failed'},bytes,async()=>{}), /fehlgeschlagen gemeldet/);
   let polls = 0;
-  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'processing'},bytes,async()=>{polls++;}));
-  assert.equal(polls,15);
+  await assert.rejects(uploadMedia(async path => path==='/media' ? media : {status:'processing'},bytes,async()=>{polls++;}), /noch nicht bestätigt/);
+  assert.equal(polls,27);
+  const delays: number[] = [];
+  const delayed = await uploadMedia(async path => path === '/media' ? media :
+    { status: delays.length === 16 ? 'succeeded' : 'processing' },bytes, async ms => { delays.push(ms); });
+  assert.equal(delayed,'456');
+  assert.equal(delays.reduce((sum,n) => sum+n,0),65000);
+  await assert.rejects(uploadMedia(async () => { throw new Error('private'); },bytes,async()=>{}), /registrieren/);
+  await assert.rejects(uploadMedia(async path => path === '/media' ? media : {},bytes,async()=>{}), /Verarbeitungsstatus/);
   const post = (key:string) => publishVideo('test','a','mock','sandbox',key,payload);
   assert.equal((await post('pin')).externalId,'789');
   assert.equal((await post('pin')).externalId,'789');

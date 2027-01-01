@@ -219,7 +219,16 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
         publishedUrl: res.publishedPin.pin_url,
       });
     } else {
-      setPublishError(res.error || hubText("Fehler beim Veröffentlichen des Pins."));
+      const videoErrors: Record<string, [string,string]> = {
+        registration: ['Pinterest could not register the upload.', 'Pinterest nie zarejestrował przesyłania.'],
+        upload: ['The MP4 upload to Pinterest failed.', 'Nie udało się przesłać MP4 do Pinteresta.'],
+        status: ['Could not check video processing status.', 'Nie udało się sprawdzić stanu filmu.'],
+        rejected: ['Pinterest reported a video processing failure.', 'Pinterest zgłosił błąd przetwarzania filmu.'],
+        pending: ['Processing is still unconfirmed. No Pin was requested.', 'Przetwarzanie nadal niepotwierdzone. Nie wysłano żądania utworzenia pina.'],
+        storage: ['Could not load the saved video.', 'Nie udało się pobrać zapisanego filmu.'],
+      };
+      const translated = res.phase && language !== 'de' ? videoErrors[res.phase]?.[language === 'pl' ? 1 : 0] : undefined;
+      setPublishError(translated || res.error || hubText("Fehler beim Veröffentlichen des Pins."));
     }
   };
 

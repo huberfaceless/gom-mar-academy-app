@@ -202,14 +202,15 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
           setProjects(firestoreProjects);
           if (firestoreProjects.some(p => p.id === (pinterestReturn?.projectId || searchConsoleReturnId))) {
             setSelectedProjectId(pinterestReturn?.projectId || searchConsoleReturnId!);
-          } else if (!firestoreProjects.some((p) => p.id === selectedProjectId)) {
-            setSelectedProjectId(firestoreProjects[0]?.id || '');
+          } else {
+            setSelectedProjectId(current => firestoreProjects.some(p => p.id === current) ? current : firestoreProjects[0]?.id || '');
           }
         }
 
         setContentProjects((firestoreContent || []).filter(project => canUseContentProject(project.projectSettings, isAdmin)));
-        setActiveContentProject(firestoreContent?.find(project => project.id === pinterestReturn?.contentProjectId && canUseContentProject(project.projectSettings, isAdmin))
+        setActiveContentProject(current => firestoreContent?.find(project => project.id === pinterestReturn?.contentProjectId && canUseContentProject(project.projectSettings, isAdmin))
           || firestoreContent?.find(project => project.projectSettings.id === searchConsoleReturnId && canUseContentProject(project.projectSettings, isAdmin))
+          || firestoreContent?.find(project => project.id === current?.id && canUseContentProject(project.projectSettings, isAdmin))
           || firestoreContent?.find(project => canUseContentProject(project.projectSettings, isAdmin)) || null);
       } catch (err) {
         console.warn('Could not load content from Firestore, keeping local fallback:', err);

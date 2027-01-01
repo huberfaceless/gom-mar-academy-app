@@ -66,8 +66,21 @@ export async function readVideo(project: string, uid: string, id: string) {
   throw new Error('Video fehlt');
 }
 
-export async function uploadMedia(api: (path: string, body?: object) => Promise<any>, bytes: Buffer, pause = () => new Promise<void>(done => setTimeout(done, 2000))) {
-  const { media_id, upload_url, upload_parameters } = await api('/media', { media_type: 'video' });
+const failureMessages = {
+  registration: 'Pinterest konnte den Video-Upload nicht registrieren.',
+  upload: 'Die MP4-Datei konnte nicht an Pinterest übertragen werden.',
+  status: 'Der Verarbeitungsstatus des Videos konnte nicht abgerufen werden.',
+  rejected: 'Pinterest hat die Verarbeitung des Videos als fehlgeschlagen gemeldet.',
+  pending: 'Pinterest hat die Verarbeitung noch nicht bestätigt. Es wurde kein Pin angefordert.',
+  storage: 'Das gespeicherte Pin-Video konnte nicht geladen werden.',
+};
+class MediaError extends Error {
+  constructor(readonly phase: keyof typeof failureMessages) { super(failureMessages[phase]); }
+}
+
+type MediaApi = (path: string, body?: object) => Promise<any>;
+async function transfer(api: MediaApi, bytes: Buffer) {
+  const { media_id, upload_url, upload_parameters } = await api('/media', { media_type: 'video' }).catch(() => { throw new MediaError('registration'); });
   const url = new URL(upload_url);
   if (!/^\d+$/.test(media_id) || url.protocol !== 'https:' || url.username || url.password || url.port ||
       !/^pinterest-media-upload\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$/.test(url.hostname)) throw new Error('Upload abgelehnt');
@@ -79,13 +92,28 @@ export async function uploadMedia(api: (path: string, body?: object) => Promise<
   form.append('file', new Blob([new Uint8Array(bytes)], { type: 'video/mp4' }), 'pin.mp4');
   const response = await fetch(url, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error('Upload fehlgeschlagen');
-  for (let i=0; i<15; i++) {
-    await pause();
-    const { status } = await api('/media/' + media_id);
-    if (status === 'succeeded') return String(media_id);
-    if (!['registered','processing'].includes(status)) break;
+  return String(media_id);
+}
+
+// Poll the same upload for up to two minutes. Never repeat the Pin creation request.
+export async function uploadMedia(api: MediaApi, bytes: Buffer,
+  pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms))) {
+  let mediaId: string;
+  try { mediaId = await transfer(api,bytes); }
+  catch (error) { throw error instanceof MediaError ? error : new MediaError('upload'); }
+  const deadline = Date.now() + 120_000;
+  for (let i = 0; i < 27; i++) {
+    const delay = i < 5 ? 2000 : 5000;
+    if (Date.now() + delay > deadline) break;
+    await pause(delay);
+    let status: unknown;
+    try { status = (await api('/media/' + mediaId)).status; }
+    catch { throw new MediaError('status'); }
+    if (status === 'succeeded') return mediaId;
+    if (status === 'failed') throw new MediaError('rejected');
+    if (status !== 'registered' && status !== 'processing') throw new MediaError('status');
   }
-  throw new Error('Video nicht bereit');
+  throw new MediaError('pending');
 }
 
 export async function publishVideo(project: string, uid: string, token: string | undefined, env: PinterestEnvironment, pinId: string, data: NonNullable<PublishingJob['payload']>) {
@@ -102,7 +130,7 @@ export async function publishVideo(project: string, uid: string, token: string |
       return res.json();
     };
     const published = await publishMediaOnce(project, uid, JSON.stringify([env,pinId,id]),
-      async () => uploadMedia(api, await readVideo(project,uid,id)), async media_id => {
+      async () => uploadMedia(api, await readVideo(project,uid,id).catch(() => { throw new MediaError('storage'); })), async media_id => {
         const pin = await api('/pins', { board_id: data.boardId, title: data.title.slice(0,100),
           description: (data.description || '').slice(0,500), ...(link ? { link } : {}),
           media_source: { source_type: 'video_id', media_id, cover_image_key_frame_time: 0 } });
@@ -112,6 +140,7 @@ export async function publishVideo(project: string, uid: string, token: string |
     return { success: true, status: 'PUBLISHED' as const, publishedUrl: published.url, externalId: published.id };
   } catch (e) {
     return { success: false, status: 'FAILED' as const, publicationUncertain: e instanceof PinUncertain,
-      error: e instanceof PinUncertain ? e.message : 'Pinterest-Video konnte nicht veröffentlicht werden. Verbindung, Video und Pinnwand prüfen.' };
+      phase: e instanceof MediaError ? e.phase : undefined,
+      error: e instanceof PinUncertain || e instanceof MediaError ? e.message : 'Pinterest-Video konnte nicht veröffentlicht werden. Verbindung, Video und Pinnwand prüfen.' };
   }
 }
