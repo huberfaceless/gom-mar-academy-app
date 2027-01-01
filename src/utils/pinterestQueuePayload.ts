@@ -46,6 +46,10 @@ async function compactInlineImage(source: string): Promise<string> {
 
 export async function preparePinterestQueuePayload(payload: NonNullable<PublishingJob['payload']>): Promise<NonNullable<PublishingJob['payload']>> {
   const result = { ...payload };
+  if (result.video != null) {
+    delete result.imageUrl;
+    delete result.imageBase64;
+  }
   // Old/AI-generated keyword lists can contain nested arrays; Firestore rejects those.
   if (Array.isArray(result.tags)) result.tags = result.tags.flat(Infinity).filter((tag): tag is string => typeof tag === 'string');
   if (result.imageUrl && /^https?:\/\//i.test(result.imageUrl)) {

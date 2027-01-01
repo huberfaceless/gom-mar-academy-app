@@ -1,3 +1,4 @@
+import { uploadPin } from './PinVideo';
 import { useEffect, useRef, useState } from 'react';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
 import { authenticatedFetch } from '../../services/authenticatedFetch';
@@ -8,7 +9,7 @@ const copy = {
   de: {
     title: 'Pin animieren', close: 'Schließen', duration: 'Dauer', play: 'Abspielen', pause: 'Pause',
     download: 'MP4 herunterladen', cancel: 'Export abbrechen', position: 'Videoposition', loading: 'Vorschau wird vorbereitet …',
-    info: 'Stummes Video zum Download. Die Pinterest-Funktion veröffentlicht weiterhin nur das Bild.',
+    info: 'Speichern legt dieses Video für Pinterest fest. Nach Designänderungen erneut speichern.',
     noSteps: 'Für die Checkliste braucht der Pin Stichpunkte.',
     failed: 'Vorschau nicht verfügbar. Prüfe deine Admin-Anmeldung und das Pin-Bild.',
     unsupported: 'Kein H.264-Export verfügbar. Versuche es in einem aktuellen Chrome auf dem Desktop.',
@@ -18,7 +19,7 @@ const copy = {
   en: {
     title: 'Animate Pin', close: 'Close', duration: 'Duration', play: 'Play', pause: 'Pause',
     download: 'Download MP4', cancel: 'Cancel export', position: 'Video position', loading: 'Preparing preview…',
-    info: 'Silent video for download. Publishing to Pinterest still posts only the image.',
+    info: 'Save to use this video on Pinterest. Save again after design changes.',
     noSteps: 'Add bullet points to the Pin to use the checklist.',
     failed: 'Preview unavailable. Check your admin sign-in and Pin image.',
     unsupported: 'H.264 export unavailable. Try a recent desktop version of Chrome.',
@@ -28,7 +29,7 @@ const copy = {
   pl: {
     title: 'Animuj pin', close: 'Zamknij', duration: 'Czas trwania', play: 'Odtwórz', pause: 'Pauza',
     download: 'Pobierz MP4', cancel: 'Anuluj eksport', position: 'Pozycja filmu', loading: 'Przygotowywanie podglądu…',
-    info: 'Film bez dźwięku do pobrania. Na Pintereście nadal publikowany jest tylko obraz.',
+    info: 'Zapisz film do publikacji na Pintereście. Po zmianie projektu zapisz ponownie.',
     noSteps: 'Dodaj punkty do pina, aby użyć listy kontrolnej.',
     failed: 'Podgląd niedostępny. Sprawdź logowanie administratora i obraz pina.',
     unsupported: 'Eksport H.264 jest niedostępny. Użyj aktualnej wersji Chrome na komputerze.',
@@ -44,8 +45,8 @@ const access = async (signal: AbortSignal): Promise<Style[]> => {
   return templates.filter(key => Object.hasOwn(copy.de.styles, key));
 };
 
-export default function PinMotionStudio({ pin, settings, onClose }: {
-  pin: PinterestPin; settings: ProjectSettings; onClose: () => void;
+export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
+  onSave?: (video: NonNullable<PinterestPin["video"]>) => unknown; pin: PinterestPin; settings: ProjectSettings; onClose: () => void;
 }) {
   const { language } = useContentHubCopy();
   const t = copy[language] || copy.de;
@@ -53,8 +54,8 @@ export default function PinMotionStudio({ pin, settings, onClose }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const task = useRef<AbortController | null>(null);
   const [studio, setStudio] = useState<{ scene: Scene; styles: Style[] }>();
-  const [style, setStyle] = useState<Style>('zoom');
-  const [seconds, setSeconds] = useState<Duration>(10);
+  const [style, setStyle] = useState<Style>(pin.video?.style || 'zoom');
+  const [seconds, setSeconds] = useState<Duration>(pin.video?.seconds || 10);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -95,7 +96,7 @@ export default function PinMotionStudio({ pin, settings, onClose }: {
     return () => cancelAnimationFrame(id);
   }, [playing, seconds, style]);
 
-  async function download() {
+  async function download(save = false) {
     if (!studio || task.current) return;
     const controller = new AbortController();
     task.current = controller;
@@ -105,6 +106,13 @@ export default function PinMotionStudio({ pin, settings, onClose }: {
       if (!styles.includes(style)) throw new Error('denied');
       const blob = await exportPin(studio.scene, style, seconds, controller.signal, setProgress);
       controller.signal.throwIfAborted();
+      if (save && onSave) {
+        const id = await uploadPin(blob,controller.signal);
+        controller.signal.throwIfAborted();
+        if (await onSave({id,style,seconds}) === false) throw new Error();
+        onClose();
+        return;
+      }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = (pin.title.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 60) || 'pin') + '-' + style + '-' + seconds + 's.mp4';
@@ -154,9 +162,12 @@ export default function PinMotionStudio({ pin, settings, onClose }: {
         </div>
         <p className="text-xs text-slate-600">1080 × 1620 · H.264 · 24 fps</p>
         <p className="text-sm text-slate-600">{t.info}</p>
-        <button type="button" onClick={download} className="w-full rounded-xl bg-teal-800 p-3 font-bold text-white disabled:opacity-60">
+        <button type="button" onClick={() => download()} className="w-full rounded-xl bg-teal-800 p-3 font-bold text-white disabled:opacity-60">
           {busy ? progress + ' %' : t.download}
         </button>
+        {onSave && <button type="button" className="w-full rounded-xl border p-3 font-bold" onClick={() => download(true)}>
+          {{de:'Video für Pin speichern',en:'Save video for Pin',pl:'Zapisz film dla pina'}[language]}
+        </button>}
       </fieldset>
     </div>}
     {busy && <div className="mt-4 flex items-center gap-3">

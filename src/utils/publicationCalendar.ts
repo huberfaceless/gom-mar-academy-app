@@ -6,7 +6,7 @@ export type PublicationState = 'published' | 'planned' | 'publishing' | 'failed'
 export interface PublicationEntry {
   id: string; projectId: string; projectName: string; title: string; platform: CalendarPlatform;
   status: PublicationState; source: 'automation' | 'direct' | 'manual';
-  at?: string; publishedUrl?: string; thumbnailUrl?: string; imageJobId?: string;
+  at?: string; publishedUrl?: string; thumbnailUrl?: string; imageJobId?: string; videoId?: string;
 }
 export interface PublicationCalendarData { entries: PublicationEntry[]; projects: { id: string; name: string }[]; truncated: boolean }
 export function safeCalendarUrl(value: unknown): string | undefined {
@@ -30,18 +30,18 @@ export function buildPublicationEntries(projects: ProjectSettings[], content: Ce
       // Never substitute a schedule or updatedAt for a missing publication time.
       at: calendarDate(status === 'published' ? job.publishedAt : status === 'failed' ? job.executionLogs?.[0]?.completedAt || job.updatedAt : job.scheduledAt),
       publishedUrl: status === 'published' ? safeCalendarUrl(job.publishedUrl) : undefined,
-      thumbnailUrl: safeCalendarUrl(job.payload?.imageUrl), imageJobId: ['PINTEREST', 'INSTAGRAM'].includes(job.platform) ? job.id : undefined });
+      thumbnailUrl: safeCalendarUrl(job.payload?.imageUrl), videoId: job.payload?.video?.id, imageJobId: !job.payload?.video && ['PINTEREST', 'INSTAGRAM'].includes(job.platform) ? job.id : undefined });
   }
-  const addDirect = (c: CentralContentProject, id: string, platform: CalendarPlatform, title: string, url: unknown, status: unknown, publishedAt?: unknown, thumbnail?: unknown) => {
+  const addDirect = (c: CentralContentProject, id: string, platform: CalendarPlatform, title: string, url: unknown, status: unknown, publishedAt?: unknown, thumbnail?: unknown, videoId?: string) => {
     const publishedUrl = safeCalendarUrl(url);
     if (String(status).toUpperCase() !== 'PUBLISHED' || !publishedUrl) return;
     if (jobs.some(j => j.contentProjectId === c.id && j.contentId === id && j.platform === platform && String(j.status).toUpperCase() === 'PUBLISHED')) return;
     result.push({ id: `direct:${c.id}:${platform}:${id}`, projectId: c.projectSettings.id, projectName: names.get(c.projectSettings.id) || c.projectSettings.name,
-      title, platform, status: 'published', source: 'direct', at: calendarDate(publishedAt), publishedUrl, thumbnailUrl: safeCalendarUrl(thumbnail) });
+      title, platform, status: 'published', source: 'direct', at: calendarDate(publishedAt), publishedUrl, videoId, thumbnailUrl: safeCalendarUrl(thumbnail) });
   };
   for (const c of content.filter(c => !c.deletedAt && c.projectSettings?.id)) {
     if (c.blogArticle && !c.campaignSource) addDirect(c, 'blog_main', 'BLOG', c.blogArticle.title, c.blogArticle.publishedUrl, c.blogArticle.status, c.blogArticle.publishedAt, c.blogArticle.wordpressImage?.url);
-    c.pinterestPins?.forEach((pin, i) => addDirect(c, pin.id || `pin_${i}`, 'PINTEREST', pin.title, pin.publishedUrl, pin.status, pin.publishedAt, pin.imageUrl));
+    c.pinterestPins?.forEach((pin, i) => addDirect(c, pin.id || `pin_${i}`, 'PINTEREST', pin.title, pin.publishedUrl, pin.status, pin.publishedAt, pin.imageUrl, pin.video?.id));
     c.instagramPosts?.forEach((pin, i) => addDirect(c, pin.id || `pin_${i}`, 'INSTAGRAM', pin.title, pin.publishedUrl, pin.status, pin.publishedAt, pin.imageUrl));
   }
   result.push(...manual.map(entry => ({ id: entry.id, projectId: entry.projectId, projectName: entry.projectName, title: entry.title, platform: entry.platform, at: calendarDate(entry.at), source: 'manual' as const, status: 'published' as const, publishedUrl: safeCalendarUrl(entry.publishedUrl), thumbnailUrl: safeCalendarUrl(entry.thumbnailUrl) })));

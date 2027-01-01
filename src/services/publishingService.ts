@@ -190,6 +190,7 @@ export class PublishingService {
    * Publishes a Pinterest Pin using genuine Pinterest API v5 integration.
    */
   static async publishPin(job: PublishingJob, accessToken?: string): Promise<PublishResult> {
+    if (job.payload?.video != null) return { success: false, status: 'FAILED', error: 'Video benötigt den Server.' };
     console.info(`[PublishingService] publishPin invoked for job ${job.id}`);
     
     // Resolve token from param or from stored settings
@@ -425,6 +426,7 @@ export class PublishingService {
     persistWithClient: boolean = true,
     youtubeVideoPublisher?: YouTubeVideoPublisher,
     instagramImagePublisher?: InstagramImagePublisher,
+    pinterestVideoPublisher?: (job: PublishingJob) => Promise<PublishResult>,
   ): Promise<{ job: PublishingJob; result: PublishResult }> {
     const startedAt = new Date().toISOString();
 
@@ -463,7 +465,8 @@ export class PublishingService {
     // 2. PLATFORM ROUTING
     switch (job.platform) {
       case 'PINTEREST':
-        result = await this.publishPin(job, pinterestToken);
+        result = job.payload?.video != null && pinterestVideoPublisher
+          ? await pinterestVideoPublisher(job) : await this.publishPin(job, pinterestToken);
         break;
       case 'BLOG':
         result = await this.publishArticle(job);

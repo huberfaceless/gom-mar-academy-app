@@ -1,3 +1,4 @@
+import { PinMix, PinVideoPreview } from './PinVideo';
 import { isVital50Project } from '../../utils/contentProjectAccess';
 import { pinBrandText } from '../../utils/pinBranding';
 import { LongTailKeywordsPanel } from './LongTailKeywordsPanel';
@@ -393,6 +394,7 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
 
             <button
               type="button"
+              disabled={Boolean(activePin.video && !canEditTarget)}
               onClick={() => setIsPublishModalOpen(true)}
               className="px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
@@ -407,8 +409,13 @@ export const PinterestPinsTab: React.FC<PinterestPinsTabProps> = ({
               className="w-full rounded-xl bg-teal-800 px-3 py-3 text-sm font-bold text-white disabled:opacity-50">
               {{ de: 'Pin animieren', en: 'Animate Pin', pl: 'Animuj pin' }[language]} · MP4
             </button>
+            {activePin.video && <><PinVideoPreview key={activePin.video.id} id={activePin.video.id}/>
+              {canEditTarget && <button type="button" className="text-xs underline" onClick={() => handleUpdateActivePin({video:null})}>
+                {{de:'Bild verwenden',en:'Use image',pl:'Użyj obrazu'}[language]}</button>}</>}
+            <PinMix pins={pins} settings={projectSettings} save={onChange}/>
             {motionOpen && <React.Suspense fallback={<progress />}>
               <PinMotionStudio key={JSON.stringify([userId, activePin.id])} pin={activePin}
+                onSave={canEditTarget ? video => handleUpdateActivePin({ video }) : undefined}
                 settings={projectSettings} onClose={() => setMotionOpen(false)} />
             </React.Suspense>}
           </>}
