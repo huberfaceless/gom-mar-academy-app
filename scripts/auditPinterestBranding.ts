@@ -1,3 +1,4 @@
+import * as pinMix from '../src/utils/pinMix';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LanguageProvider } from '../src/context/LanguageContext';
@@ -24,18 +25,20 @@ assert.equal(projectPinWebsite({...business,websiteUrl:'https://user:password@ex
 
 // Render the real editor component and invoke the actual branding field handler.
 const react={lazy:React.lazy,createElement:(type:unknown,props:any,...children:unknown[])=>({type,props:{...props,children}}),useState:(value:any)=>[value,()=>{}],useRef:(value:any)=>({current:value}),useEffect(){}};
-const context=vm.createContext({exports:{},require(name:string){if(name==='react')return react;if(name.endsWith('contentProjectAccess'))return projectAccess;if(name.endsWith('pinterestCanvasRenderer'))return{CURATED_HEALTH_PHOTOS};if(name.endsWith('pinBranding'))return{pinBrandText};if(name.endsWith('pinterestTargetUrl'))return target;if(name.endsWith('useContentHubCopy'))return{useContentHubCopy:()=>({language:'de',hubText:(value:string)=>value})};return{};}});
+const context=vm.createContext({exports:{},require(name:string){if(name.endsWith('pinMix'))return pinMix;if(name==='react')return react;if(name.endsWith('contentProjectAccess'))return projectAccess;if(name.endsWith('pinterestCanvasRenderer'))return{CURATED_HEALTH_PHOTOS};if(name.endsWith('pinBranding'))return{pinBrandText};if(name.endsWith('pinterestTargetUrl'))return target;if(name.endsWith('useContentHubCopy'))return{useContentHubCopy:()=>({language:'de',hubText:(value:string)=>value})};return{};}});
 vm.runInContext(ts.transpileModule(readFileSync('src/components/ContentEngine/PinterestPinsTab.tsx','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,context);
 let changes=0;let updated:PinterestPin[]=[];
 const editor=(project:ProjectSettings,current=pin)=>context.exports.PinterestPinsTab({pins:[current],projectSettings:project,topic:'Business',onChange:(value:PinterestPin[])=>{changes++;updated=value;},onOpenInstagram(){}});
 const find=(node:any,test:(value:any)=>boolean):any=>{if(Array.isArray(node)){for(const child of node){const found=find(child,test);if(found)return found;}}else if(node&&typeof node==='object'){if(test(node))return node;return find(node.props?.children,test);}};
-const motionButton = (isAdmin: boolean, userId?: string) => find(
+const motionButton = (isAdmin: boolean, userId?: string, label = "Pin animieren") => find(
   context.exports.PinterestPinsTab({ pins: [pin], projectSettings: business, topic: 'Business', isAdmin, userId }),
-  node => node.type === 'button' && node.props.children.includes('Pin animieren'),
+  node => node.type === 'button' && node.props.children.includes(label),
 );
 assert.ok(motionButton(true, 'owner'));
 assert.ok(!motionButton(false, 'owner'));
 assert.ok(!motionButton(true));
+assert.ok(motionButton(true, 'owner', 'Mehrere Pins animieren'));
+assert.ok(!motionButton(false, 'owner', 'Mehrere Pins animieren'));
 assert.match(readFileSync('server.ts', 'utf8'), /app.get\('\/api\/content-engine\/pin-motion', requireVerifiedMember, requireAcademyAdmin,/);
 const brandInput=(tree:any,value:string)=>find(tree,node=>node.type==='input'&&node.props.value===value);
 assert.ok(brandInput(editor(business),'GOMO-MARKETING.AT'));assert.ok(!brandInput(editor(business),'VITAL50.AT'));

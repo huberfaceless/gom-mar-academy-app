@@ -1,3 +1,4 @@
+import { canAnimate, hasSteps, renderBatch, suggestedStyle } from "../../utils/pinMix";
 import { uploadPin } from './PinVideo';
 import { useEffect, useRef, useState } from 'react';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
@@ -85,7 +86,8 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
       const scene = await preparePin(pin, settings);
       if (controller.signal.aborted) return;
       setStudio({ scene, styles });
-      setStyle('zoom');
+      const preferred = pin.video?.style || suggestedStyle(pin);
+      setStyle(styles.includes(preferred) && (preferred !== 'steps' || scene.points.length) ? preferred : 'zoom');
       setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }).catch(() => { if (!controller.signal.aborted) setError('failed'); });
     return () => { controller.abort(); task.current?.abort(); };
@@ -191,5 +193,118 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
       <button type="button" className={choice(false)} onClick={() => task.current?.abort()}>{t.cancel}</button>
     </div>}
     {error && <p role="alert" className="mt-3 text-red-700">{t[error]}</p>}
+  </dialog>;
+}
+
+const batchText = {
+  de: { title: 'Mehrere Pins animieren', note: 'Nur bearbeitbare Bilder. Bestehende Videos bleiben erhalten. Es wird nichts veröffentlicht.', save: 'Videos speichern', done: 'Videos gespeichert', fail: 'Auswahl nicht gespeichert. Prüfe die Bilder und versuche es erneut.', stop: 'Abbrechen' },
+  en: { title: 'Animate multiple Pins', note: 'Editable images only. Existing videos are kept. Nothing will be published.', save: 'Save videos', done: 'Videos saved', fail: 'Selection not saved. Check the images and try again.', stop: 'Cancel' },
+  pl: { title: 'Animuj kilka pinów', note: 'Tylko edytowalne obrazy. Istniejące filmy pozostaną bez zmian. Nic nie zostanie opublikowane.', save: 'Zapisz filmy', done: 'Zapisano filmy', fail: 'Nie zapisano wyboru. Sprawdź obrazy i spróbuj ponownie.', stop: 'Anuluj' },
+};
+
+export function PinBatch({ pins, settings, save, close }: {
+  pins: PinterestPin[]; settings: ProjectSettings; save: (pins: PinterestPin[]) => unknown; close: () => void;
+}) {
+  const { language } = useContentHubCopy();
+  const t = batchText[language], common = copy[language];
+  const modal = useRef<HTMLDialogElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const [styles, setStyles] = useState<Style[]>([]);
+  const [choices, setChoices] = useState(new Map<number, Style>());
+  const [seconds, setSeconds] = useState<Duration>(10);
+  const [phase, setPhase] = useState<'loading'|'ready'|'running'|'saving'|'done'|'failed'>('loading');
+  const [progress, setProgress] = useState('');
+  const source = JSON.stringify([pins, settings]);
+  const original = useRef(source);
+  const changed = source !== original.current;
+  useEffect(() => {
+    if (changed && phase !== 'saving' && phase !== 'done') {
+      controller.current?.abort();
+      close();
+    }
+  }, [changed, phase]);
+  const busy = phase === 'running' || phase === 'saving';
+  useEffect(() => {
+    const dialog = modal.current!;
+    dialog.showModal();
+    const check = new AbortController();
+    access(check.signal).then(allowed => {
+      if (check.signal.aborted) return;
+      setStyles(allowed);
+      setChoices(new Map(pins.flatMap((pin, i) => {
+        const style = suggestedStyle(pin);
+        return canAnimate(pin) ? [[i, allowed.includes(style) ? style : 'zoom'] as const] : [];
+      })));
+      setPhase('ready');
+    }).catch(() => { if (!check.signal.aborted) setPhase('failed'); });
+    return () => { check.abort(); controller.current?.abort(); dialog.close(); };
+  }, []);
+
+  async function run() {
+    if (changed || controller.current || !choices.size) return;
+    const task = new AbortController();
+    controller.current = task;
+    const { signal } = task;
+    setPhase('running');
+    let position = 0;
+    try {
+      const next = await renderBatch(pins, choices, signal, async (pin, style, i) => {
+        const label = (++position) + '/' + choices.size + ' · #' + (i + 1);
+        setProgress(label);
+        if (!(await access(signal)).includes(style)) throw new Error('denied');
+        const scene = await preparePin(pin, settings);
+        signal.throwIfAborted();
+        const blob = await exportPin(scene, style, seconds, signal, p => setProgress(label + ' · ' + p + '%'));
+        signal.throwIfAborted();
+        return { id: await uploadPin(blob, signal), style, seconds };
+      });
+      signal.throwIfAborted();
+      setPhase('saving');
+      if (await save(next) === false) throw new Error('save');
+      setPhase('done');
+    } catch {
+      setPhase(signal.aborted ? 'ready' : 'failed');
+    } finally { controller.current = null; }
+  }
+
+  return <dialog ref={modal} className="m-auto w-[min(94vw,38rem)] rounded-2xl p-6 text-sm backdrop:bg-black/50"
+    aria-label={t.title} onCancel={e => { e.preventDefault(); if (!busy) close(); else if (phase === 'running') controller.current?.abort(); }}>
+    <h2 className="text-lg font-bold">{t.title}</h2>
+    <p className="my-3 text-slate-600">{t.note}</p>
+    {phase === 'loading' && <progress/>}
+    {phase === 'done' ? <p role="status">{t.done} · {choices.size}</p> : !!styles.length &&
+      <fieldset disabled={busy}>
+        {pins.map((pin, i) => {
+          if (!canAnimate(pin)) return null;
+          const style = choices.get(i);
+          const change = (value?: Style) => {
+            const next = new Map(choices);
+            if (value) next.set(i, value); else next.delete(i);
+            setChoices(next);
+          };
+          return <div key={pin.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
+            <label className="flex flex-1 gap-2"><input type="checkbox" checked={!!style}
+              onChange={e => change(e.target.checked ? (styles.includes(suggestedStyle(pin)) ? suggestedStyle(pin) : 'zoom') : undefined)}/>
+              #{i + 1} {pin.title}</label>
+            {style && <select className="rounded border p-2" aria-label={'#' + (i + 1) + ' · ' + pin.title}
+              value={style} onChange={e => change(e.target.value as Style)}>
+              {styles.filter(key => key !== 'steps' || hasSteps(pin)).map(key =>
+                <option key={key} value={key}>{common.styles[key]}</option>)}
+            </select>}
+          </div>;
+        })}
+        <label>{common.duration} <select className="my-3 rounded border p-2" value={seconds}
+          onChange={e => setSeconds(Number(e.target.value) as Duration)}>
+          {[6,10,15].map(n => <option key={n} value={n}>{n} s</option>)}
+        </select></label>
+      </fieldset>}
+    {phase === 'failed' && <p role="alert">{styles.length ? t.fail : common.failed}</p>}
+    {busy && <p role="status">MP4 · {progress}</p>}
+    <div className="mt-4 flex justify-between gap-3">
+      <button type="button" disabled={phase === 'saving'} onClick={() => busy ? controller.current?.abort() : close()}>
+        {busy ? t.stop : common.close}</button>
+      {phase !== 'done' && !!styles.length && <button type="button" disabled={busy || !choices.size} onClick={run}
+        className="rounded-xl bg-teal-800 px-4 py-2 text-white disabled:opacity-50">{t.save} ({choices.size})</button>}
+    </div>
   </dialog>;
 }
