@@ -114,3 +114,39 @@ for (const language of ['de','en','pl']) {
   assert.doesNotMatch(html, /SECRET|FOREIGN_DATA/);
 }
 console.log('Kalender-Oberfläche in DE/EN/PL mit bestätigten und undatierten Beiträgen gerendert.');
+
+const preview = await build({
+  entryPoints: ['src/components/ContentEngine/PinCampaignPreview.tsx'],
+  bundle:true, write:false, platform:'node', format:'cjs', external:['react'],
+  plugins:[{name:'pin-preview', setup(builder) {
+    const mocks: Record<string,string> = {
+      '../../services/authenticatedFetch': 'export const authenticatedFetch = async () => { throw new Error() };',
+      '../../i18n/useContentHubCopy': 'export const useContentHubCopy = () => ({language:globalThis.__language});',
+      '../../services/publicationCalendarService': 'export const calendarRequest = async () => ({});',
+      '../../utils/pinterestCanvasRenderer': 'export const renderPinToCanvas = async () => {};',
+    };
+    builder.onResolve({filter:/.*/}, args => args.path in mocks ? { path: args.path, namespace:'fixture' } : undefined);
+    builder.onLoad({filter:/.*/, namespace:'fixture'}, args => ({contents:mocks[args.path],loader:'js'}));
+  }}],
+});
+for (const [language, jump] of [['de','Zum Eintrag'],['en','Go to entry'],['pl','Przejdź do wpisu']]) {
+  const module = {exports:{} as any};
+  let first = true;
+  const facade = {...React, useState: (initial:unknown) => {
+    const open = first;
+    first = false;
+    return React.useState(open ? true : initial);
+  }};
+  const context = vm.createContext({module, exports:module.exports, __language:language,
+    require:(name:string) => name==='react/jsx-runtime' ? jsxRuntime : facade});
+  vm.runInContext(preview.outputFiles[0].text,context);
+  const cards = ['Poster','Clip'].map((title,index)=>({
+    pin:{title}, index, title, videoId:index ? 'video' : undefined,
+    board:'Hydration', status:'Draft', date:'2027-01-03T10:00',
+  }));
+  const html = renderToStaticMarkup(React.createElement(module.exports.PinCampaignPreview,{cards,settings:{}}));
+  assert.ok(html.includes('MP4 1') && html.includes('Video · MP4') && html.includes('<canvas'));
+  assert.ok(html.includes(jump+' #1') && html.includes(jump+' #2'));
+  assert.ok(html.includes('Hydration') && html.includes('2027-01-03 10:00'));
+}
+console.log('Gemischte Pinterest-Vorschau in DE/EN/PL gerendert.');

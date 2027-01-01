@@ -39,9 +39,9 @@ export function PinVideoPreview({ id }: { id?: string }) {
   </div>;
 }
 const labels = {
-  de: ['Videos unter den bearbeitbaren Pins','Mix anwenden','Die übrigen Pins werden Bilder. Neue Videos dauern 10 Sekunden.','Abbrechen','Mix konnte nicht gespeichert werden.'],
-  en: ['Videos among editable Pins','Apply mix','Remaining Pins become images. New videos last 10 seconds.','Cancel','Could not save mix.'],
-  pl: ['Filmy wśród edytowalnych pinów','Zastosuj podział','Pozostałe piny będą obrazami. Nowe filmy trwają 10 sekund.','Anuluj','Nie udało się zapisać podziału.'],
+  de: ['Videos unter den bearbeitbaren Pins','Mix ersetzen','Andere bearbeitbare Pins verlieren ihre Videozuordnung. Neue Videos dauern 10 Sekunden.','Abbrechen','Mix konnte nicht gespeichert werden.'],
+  en: ['Videos among editable Pins','Replace mix','Other editable Pins lose their video assignments. New videos last 10 seconds.','Cancel','Could not save mix.'],
+  pl: ['Filmy wśród edytowalnych pinów','Zastąp podział','Pozostałe edytowalne piny utracą przypisane filmy. Nowe filmy trwają 10 sekund.','Anuluj','Nie udało się zapisać podziału.'],
 };
 export function PinMix({ pins, settings, save }: {
   pins: PinterestPin[]; settings: ProjectSettings; save: (pins: PinterestPin[]) => unknown;

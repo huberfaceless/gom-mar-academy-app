@@ -1,4 +1,4 @@
-import { canAnimate, hasSteps, renderBatch, suggestedStyle } from "../../utils/pinMix";
+import { campaignMix, canAnimate, hasSteps, renderBatch, suggestedStyle } from "../../utils/pinMix";
 import { uploadPin } from './PinVideo';
 import { useEffect, useRef, useState } from 'react';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
@@ -209,6 +209,14 @@ export function PinBatch({ pins, settings, save, close }: {
   const t = batchText[language], common = copy[language];
   const modal = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
+  const existing = pins.filter(pin => pin.video).length;
+  const available = pins.filter(canAnimate).length;
+  const balanced = existing + campaignMix(pins).size;
+  const mix = {
+    de: ['Videos insgesamt', '50/50 vorschlagen', 'Bild', 'Vorhandene Videos zählen mit und bleiben erhalten.'],
+    en: ['Total videos', 'Suggest 50/50', 'Image', 'Existing videos count towards the total and are kept.'],
+    pl: ['Łącznie filmów', 'Zaproponuj 50/50', 'Obraz', 'Istniejące filmy są wliczone i pozostaną bez zmian.'],
+  }[language];
   const [styles, setStyles] = useState<Style[]>([]);
   const [choices, setChoices] = useState(new Map<number, Style>());
   const [seconds, setSeconds] = useState<Duration>(10);
@@ -239,6 +247,17 @@ export function PinBatch({ pins, settings, save, close }: {
     }).catch(() => { if (!check.signal.aborted) setPhase('failed'); });
     return () => { check.abort(); controller.current?.abort(); dialog.close(); };
   }, []);
+
+  function suggest(target: number) {
+    const selection = campaignMix(pins, target);
+    const next = new Map<number, Style>();
+    pins.forEach((pin, i) => {
+      if (!selection.has(i)) return;
+      const style = choices.get(i) || suggestedStyle(pin);
+      next.set(i, styles.includes(style) ? style : 'zoom');
+    });
+    setChoices(next);
+  }
 
   async function run() {
     if (changed || controller.current || !choices.size) return;
@@ -274,6 +293,19 @@ export function PinBatch({ pins, settings, save, close }: {
     {phase === 'loading' && <progress/>}
     {phase === 'done' ? <p role="status">{t.done} · {choices.size}</p> : !!styles.length &&
       <fieldset disabled={busy}>
+        <div className="my-3 rounded-xl bg-teal-50 p-3 text-teal-950">
+          <label>{mix[0]} <select className="rounded border p-2" value={existing + choices.size}
+            onChange={e => suggest(Number(e.target.value))}>
+            {Array.from({ length: available + 1 }, (_, i) =>
+              <option key={i} value={existing + i}>{existing + i} / {pins.length}</option>)}
+          </select></label>
+          <button type="button" className="ml-2 font-semibold underline" onClick={() => suggest(balanced)}>{mix[1]} ({balanced}/{pins.length})</button>
+          <p className="my-2 text-xs">{mix[3]}</p>
+          <div className="flex flex-wrap gap-1" aria-live="polite">
+            {pins.map((pin,i) => <span key={i} className="rounded bg-white px-2 py-1 text-xs">
+              #{i+1} {pin.video || choices.has(i) ? 'MP4' : mix[2]}</span>)}
+          </div>
+        </div>
         {pins.map((pin, i) => {
           if (!canAnimate(pin)) return null;
           const style = choices.get(i);
