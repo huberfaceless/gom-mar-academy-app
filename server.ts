@@ -3432,7 +3432,7 @@ Antworte im JSON-Format:
         const { publishVideo } = await import('./server/pinVideo.js');
         const result = await publishVideo(FIREBASE_PROJECT_ID, userId, accessToken, res.locals.pinterestEnvironment,
           pinData.id, { ...pinData, targetUrl, boardId });
-        if (!result.success) return void res.status(502).json({ error: result.error });
+        if (!result.success) return void res.status(502).json({ error: result.error, phase: result.phase });
         return void res.json({ success: true, environment: res.locals.pinterestEnvironment,
           publishedPin: { id: result.externalId, pin_url: result.publishedUrl, title: pinData.title } });
       }
