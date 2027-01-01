@@ -89,6 +89,22 @@ try {
   globalThis.fetch = async () => Response.json({ items: [], bookmark: 'repeating' });
   await assert.rejects(listPinterestBoards('sandbox-access', 'sandbox'), /vollständig/);
 
+  let refreshed = 0;
+  globalThis.fetch = async (input, init) => {
+    assert.ok(String(input).startsWith(pinterestApiBase('sandbox') + '/boards?'));
+    assert.equal(init?.redirect, 'error');
+    return new Headers(init?.headers).get('authorization') === 'Bearer new'
+      ? Response.json({ items: [{ id: 'renewed' }] }) : new Response(null, {status:401});
+  };
+  const renew = async () => { refreshed++; return 'new'; };
+  assert.equal((await listPinterestBoards('old','sandbox',renew))[0].id,'renewed');
+  globalThis.fetch = async () => new Response('private', { status:401 });
+  await assert.rejects(listPinterestBoards('old','sandbox',renew), /Pinterest HTTP 401/);
+  assert.equal(refreshed,2);
+  globalThis.fetch = async () => new Response('private', { status:403 });
+  await assert.rejects(listPinterestBoards('old','sandbox',renew), /Pinterest HTTP 403/);
+  assert.equal(refreshed,2);
+
   // Execute the real direct-publishing handler for both environments.
   const server = readFileSync('server.ts', 'utf8');
   let handler: any; let destination = ''; let credentialEnvironment = ''; let body: any;

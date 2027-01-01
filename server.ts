@@ -57,7 +57,7 @@ import { accountVerificationEmailCopy, passwordResetEmailCopy, renderConsentEmai
 import { createMarketingUnsubscribeToken, isMarketingEmailSuppressed, unsubscribeMarketingEmail } from './server/emailUnsubscribeAdmin.js';
 import { pinterestApiBase } from './src/utils/pinterestEnvironment.js';
 import { requirePinterestEnvironment } from './server/pinterestEnvironmentMiddleware.js';
-import { listPinterestBoards } from './server/pinterestBoards.js';
+import { BoardRequestError, listPinterestBoards } from './server/pinterestBoards.js';
 import { completePinterestAuthorization, createPinterestAuthorizationUrl, deletePinterestConnection, loadPinterestAccessToken, loadPinterestConnectionStatus } from './server/pinterestConnectionAdmin.js';
 import { completeInstagramAuthorization, createInstagramAuthorizationUrl, deleteInstagramConnection, loadInstagramConnectionStatus, loadInstagramMedia, publishInstagramImage } from './server/instagramConnectionAdmin.js';
 import { completeYouTubeAuthorization, createYouTubeAuthorizationUrl, createYouTubeUploadSession, deleteYouTubeConnection, loadYouTubeConnectionStatus } from './server/youtubeConnectionAdmin.js';
@@ -651,7 +651,14 @@ async function startServer() {
         const { saveVideo } = await import('./server/pinVideo.js');
         const id = await saveVideo(FIREBASE_PROJECT_ID, (req as FirebaseRequest).firebaseUser!.sub, req.body);
         res.set('Cache-Control','private, no-store').json({ id });
-      } catch { res.status(422).json({ error: 'Pin-Video konnte nicht gespeichert werden.' }); }
+      } catch (error) {
+        const { VideoStorageError } = await import('./server/pinVideo.js');
+        if (error instanceof VideoStorageError) {
+          console.warn('Pin-Video-Speicher', error.message);
+          return void res.status(503).json({ error: 'Videospeicher nicht verfügbar.' });
+        }
+        res.status(422).json({ error: 'Ungültiges Pin-Video.' });
+      }
     });
   app.get('/api/content-engine/pin-videos/:id', requireVerifiedMember, requireAcademyAdmin, async (req,res) => {
     try {
@@ -3341,11 +3348,12 @@ Antworte im JSON-Format:
       if (!userId) return void res.status(401).json({ error: 'Mitglied konnte nicht bestätigt werden.' });
       const accessToken = await loadPinterestAccessToken(FIREBASE_PROJECT_ID, userId, res.locals.pinterestEnvironment);
 
-      const boards = await listPinterestBoards(accessToken, res.locals.pinterestEnvironment);
+      const boards = await listPinterestBoards(accessToken, res.locals.pinterestEnvironment,
+        () => loadPinterestAccessToken(FIREBASE_PROJECT_ID, userId, res.locals.pinterestEnvironment, true));
       res.json({ success: true, boards, environment: res.locals.pinterestEnvironment });
     } catch (err: unknown) {
-      console.error('Error in /api/pinterest/boards:', err);
-      res.status(500).json({ error: 'Fehler beim Laden der Pinterest Boards.' });
+      const status = err instanceof BoardRequestError ? err.status : undefined;
+      res.status(502).json({ error: 'Fehler beim Laden der Pinterest Boards.', pinterestStatus: status });
     }
   });
 

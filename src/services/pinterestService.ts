@@ -55,7 +55,7 @@ export const pinterestService = {
   /**
    * Get user's Pinterest boards
    */
-  async getBoards(environment: PinterestEnvironment = 'production'): Promise<{ success: boolean; boards: PinterestBoard[]; error?: string }> {
+  async getBoards(environment: PinterestEnvironment = 'production'): Promise<{ success: boolean; boards: PinterestBoard[]; pinterestStatus?: number; error?: string }> {
     try {
       const res = await authenticatedFetch('/api/pinterest/boards', {
         method: 'POST',
@@ -64,7 +64,7 @@ export const pinterestService = {
       });
       const data = await res.json();
       if (!res.ok) {
-        return { success: false, boards: [], error: data.error || 'Boards konnten nicht geladen werden.' };
+        return { success: false, boards: [], pinterestStatus: data.pinterestStatus, error: data.error || 'Boards konnten nicht geladen werden.' };
       }
       return { success: true, boards: data.boards || [] };
     } catch (err: unknown) {

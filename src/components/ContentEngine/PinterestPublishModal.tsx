@@ -106,7 +106,17 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
         if (status.connected) {
           const result = await pinterestService.getBoards(environment);
           if (!active) return;
-          if (!result.success) { setConnectionError(result.error || hubText("Pinnwände konnten nicht geladen werden.")); return; }
+          if (!result.success) {
+            const status = result.pinterestStatus;
+            const message = status === 401 || status === 403
+              ? { de: 'Pinterest verweigert den Zugriff. Prüfe die Berechtigungen für diese Umgebung.',
+                  en: 'Pinterest denied access. Check permissions for this environment.',
+                  pl: 'Pinterest odmówił dostępu. Sprawdź uprawnienia dla tego środowiska.' }
+              : { de: 'Pinnwände konnten nicht geladen werden. Bitte erneut versuchen.',
+                  en: 'Could not load boards. Try again.', pl: 'Nie udało się pobrać tablic. Spróbuj ponownie.' };
+            setConnectionError(message[language] + (status ? ' (HTTP ' + status + ')' : ''));
+            return;
+          }
           setBoards(result.boards);
           const storedBoard = environment === 'production' ? result.boards.find(board => board.id === pin.pinterestBoardId) : undefined;
           setSelectedBoardId(storedBoard?.id || result.boards[0]?.id || '');

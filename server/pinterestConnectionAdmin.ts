@@ -164,11 +164,11 @@ export const completePinterestAuthorization = async (projectId: string, code: st
   await saveTokens(projectId, userId, tokens, '', environment);
 };
 
-export const loadPinterestAccessToken = async (projectId: string, userId: string, environment: PinterestEnvironment = 'production'): Promise<string> => {
+export const loadPinterestAccessToken = async (projectId: string, userId: string, environment: PinterestEnvironment = 'production', forceRefresh = false): Promise<string> => {
   const document = await loadDocument(projectId, userId, environment);
   const fields = document.fields || {};
   const expiresAt = Date.parse(fields.accessTokenExpiresAt?.timestampValue || '');
-  if (expiresAt > Date.now() + expirySafetyMs) {
+  if (!forceRefresh && expiresAt > Date.now() + expirySafetyMs) {
     return decrypt(fields.encryptedAccessToken?.stringValue || '', fields.accessTokenIv?.stringValue || '', fields.accessTokenTag?.stringValue || '');
   }
   const refreshToken = decrypt(fields.encryptedRefreshToken?.stringValue || '', fields.refreshTokenIv?.stringValue || '', fields.refreshTokenTag?.stringValue || '');

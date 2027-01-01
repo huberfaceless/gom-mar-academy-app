@@ -8,7 +8,7 @@ import { videoPositions } from '../../utils/pinMix';
 const endpoint = '/api/content-engine/pin-videos';
 export async function uploadPin(blob: Blob, signal: AbortSignal): Promise<string> {
   const res = await authenticatedFetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: blob, signal });
-  if (!res.ok) throw new Error();
+  if (!res.ok) throw new Error(res.status === 422 ? 'format' : res.status === 413 ? 'size' : 'storage');
   const { id } = await res.json();
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error();
   return id;
