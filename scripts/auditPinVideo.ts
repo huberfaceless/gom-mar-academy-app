@@ -77,6 +77,25 @@ try {
   assert.equal(delays.reduce((sum,n) => sum+n,0),65000);
   await assert.rejects(uploadMedia(async () => { throw new Error('private'); },bytes,async()=>{}), /registrieren/);
   await assert.rejects(uploadMedia(async path => path === '/media' ? media : {},bytes,async()=>{}), /Verarbeitungsstatus/);
+  let savedId: string | undefined;
+  const checkpoint = {
+    load: async () => savedId,
+    save: async (id:string) => { savedId = id; },
+    clear: async () => { savedId = undefined; },
+  };
+  const initialUploads = uploads;
+  const processing = async (path:string) => path === '/media' ? media : {status:'processing'};
+  await assert.rejects(uploadMedia(processing,bytes,async()=>{},checkpoint), /noch nicht bestätigt/);
+  assert.equal(savedId,'456');
+  const noRead = async ():Promise<Buffer> => { throw new Error('Doppelter Abruf'); };
+  await assert.rejects(uploadMedia(processing,noRead,async()=>{},checkpoint), /noch nicht bestätigt/);
+  assert.equal(await uploadMedia(async path => {
+    assert.equal(path,'/media/456');
+    return {status:'succeeded'};
+  },noRead,async()=>{},checkpoint),'456');
+  assert.equal(uploads,initialUploads+1);
+  await assert.rejects(uploadMedia(async()=>({status:'failed'}),noRead,async()=>{},checkpoint), /fehlgeschlagen gemeldet/);
+  assert.equal(savedId,undefined);
   const post = (key:string) => publishVideo('test','a','mock','sandbox',key,payload);
   assert.equal((await post('pin')).externalId,'789');
   assert.equal((await post('pin')).externalId,'789');

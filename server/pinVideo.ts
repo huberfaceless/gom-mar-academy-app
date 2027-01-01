@@ -71,7 +71,8 @@ const failureMessages = {
   upload: 'Die MP4-Datei konnte nicht an Pinterest übertragen werden.',
   status: 'Der Verarbeitungsstatus des Videos konnte nicht abgerufen werden.',
   rejected: 'Pinterest hat die Verarbeitung des Videos als fehlgeschlagen gemeldet.',
-  pending: 'Pinterest hat die Verarbeitung noch nicht bestätigt. Es wurde kein Pin angefordert.',
+  pending: 'Pinterest hat die Verarbeitung noch nicht bestätigt. Es wurde kein Pin angefordert. Ein weiterer Versuch mit derselben Pinnwand prüft den Upload erneut und erstellt den Pin bei Erfolg.',
+  cache: 'Der Upload-Status konnte nicht gespeichert oder gelesen werden. Es wurde kein Pin angefordert.',
   storage: 'Das gespeicherte Pin-Video konnte nicht geladen werden.',
 };
 class MediaError extends Error {
@@ -95,12 +96,48 @@ async function transfer(api: MediaApi, bytes: Buffer) {
   return String(media_id);
 }
 
+// Only the server can access this collection. Keep the upload separate from the
+// permanent publication reservation so a pending video never blocks a later check.
+function mediaCheckpoint(project: string, uid: string, env: PinterestEnvironment, board: string, pin: string, video: string) {
+  const key = digest(JSON.stringify([uid,env,board,pin,video]));
+  const db = encodeURIComponent(process.env.FIREBASE_DATABASE_ID || '(default)');
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/${db}/documents/academyPinterestPendingMedia/${key}`;
+  async function request(method: string, fields?: object) {
+    try {
+      const response = await fetch(url, {
+        method, headers: { Authorization: 'Bearer ' + await credential(), 'Content-Type': 'application/json' },
+        body: fields ? JSON.stringify({fields}) : undefined, signal: AbortSignal.timeout(10000), redirect: 'error',
+      });
+      if (response.status === 404 && method !== 'PATCH') return;
+      if (!response.ok) throw new MediaError('cache');
+      if (method === 'GET') return (await response.json()).fields;
+    } catch { throw new MediaError('cache'); }
+  }
+  return {
+    async load(): Promise<string | undefined> {
+      const fields = await request('GET');
+      const id = fields?.mediaId?.stringValue;
+      if (Date.parse(fields?.expiresAt?.timestampValue) > Date.now() && typeof id === 'string' && /^\d+$/.test(id)) return id;
+    },
+    save: (id: string) => request('PATCH', {
+      mediaId: { stringValue: id },
+      expiresAt: { timestampValue: new Date(Date.now() + 60 * 60 * 1000).toISOString() },
+    }),
+    clear: () => request('DELETE').catch(() => undefined),
+  };
+}
+
 // Poll the same upload for up to two minutes. Never repeat the Pin creation request.
-export async function uploadMedia(api: MediaApi, bytes: Buffer,
-  pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms))) {
-  let mediaId: string;
-  try { mediaId = await transfer(api,bytes); }
-  catch (error) { throw error instanceof MediaError ? error : new MediaError('upload'); }
+export async function uploadMedia(api: MediaApi, bytes: Buffer | (() => Promise<Buffer>),
+  pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms)),
+  checkpoint?: ReturnType<typeof mediaCheckpoint>) {
+  const saved = await checkpoint?.load();
+  let mediaId = saved;
+  if (!mediaId) {
+    try { mediaId = await transfer(api,typeof bytes === 'function' ? await bytes() : bytes); }
+    catch (error) { throw error instanceof MediaError ? error : new MediaError('upload'); }
+    await checkpoint?.save(mediaId);
+  }
   const deadline = Date.now() + 120_000;
   for (let i = 0; i < 27; i++) {
     const delay = i < 5 ? 2000 : 5000;
@@ -110,7 +147,11 @@ export async function uploadMedia(api: MediaApi, bytes: Buffer,
     try { status = (await api('/media/' + mediaId)).status; }
     catch { throw new MediaError('status'); }
     if (status === 'succeeded') return mediaId;
-    if (status === 'failed') throw new MediaError('rejected');
+    if (status === 'failed') {
+      await checkpoint?.clear();
+      throw new MediaError('rejected');
+    }
+    if (saved && (status === 'registered' || status === 'processing')) throw new MediaError('pending');
     if (status !== 'registered' && status !== 'processing') throw new MediaError('status');
   }
   throw new MediaError('pending');
@@ -129,14 +170,17 @@ export async function publishVideo(project: string, uid: string, token: string |
       if (!res.ok) throw new Error('Pinterest-Fehler');
       return res.json();
     };
+    const checkpoint = mediaCheckpoint(project, uid, env, data.boardId, pinId, id);
     const published = await publishMediaOnce(project, uid, JSON.stringify([env,pinId,id]),
-      async () => uploadMedia(api, await readVideo(project,uid,id).catch(() => { throw new MediaError('storage'); })), async media_id => {
+      async () => uploadMedia(api, () => readVideo(project,uid,id).catch(() => { throw new MediaError('storage'); }), undefined, checkpoint),
+      async media_id => {
         const pin = await api('/pins', { board_id: data.boardId, title: data.title.slice(0,100),
           description: (data.description || '').slice(0,500), ...(link ? { link } : {}),
           media_source: { source_type: 'video_id', media_id, cover_image_key_frame_time: 0 } });
         if (!/^\d+$/.test(pin.id)) throw new Error();
         return { id: String(pin.id), url: 'https://www.pinterest.com/pin/' + pin.id + '/' };
       }, credential, 'Pinterest');
+    await checkpoint.clear();
     return { success: true, status: 'PUBLISHED' as const, publishedUrl: published.url, externalId: published.id };
   } catch (e) {
     return { success: false, status: 'FAILED' as const, publicationUncertain: e instanceof PinUncertain,
