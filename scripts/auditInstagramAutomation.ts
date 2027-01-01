@@ -46,7 +46,7 @@ console.log('Instagram-Automatisierung geprüft: OAuth, verschlüsselte Tokens u
 
 // Execute the real worker and publishing service with isolated API/storage substitutes.
 const { build } = await import('esbuild');
-const state = { job: null as any, inputJobId: '', calls: 0, saves: 0, outcome: 'fail', claims: 0 };
+const state = { role: 'member', videoCalls: 0, tokenCalls: 0, job: null as any, inputJobId: '', calls: 0, saves: 0, outcome: 'fail', claims: 0 };
 (globalThis as any).__instagramRetryAudit = state;
 const forbidden = `const deny = () => { throw new Error('Unerlaubter Browser- oder Fremdplattformzugriff im Server-Test'); };`;
 const substitutes: Record<string, string> = {
@@ -76,9 +76,19 @@ const substitutes: Record<string, string> = {
     };
   `,
   '../../server/youtubeConnectionAdmin.js': `${forbidden} export const publishExistingYouTubeVideo = deny;`,
-  '../../server/pinterestConnectionAdmin.js': `${forbidden} export const loadPinterestAccessToken = deny;`,
+  '../../server/pinterestConnectionAdmin.js': `export const loadPinterestAccessToken = async () => {
+    globalThis.__instagramRetryAudit.tokenCalls++;
+    return 'mock';
+  };`,
+  '../../server/pinVideo.js': `export const publishVideo = async (project,uid,token,environment,pinId,data) => {
+    const state = globalThis.__instagramRetryAudit;
+    state.videoCalls++;
+    if (uid !== 'audit-owner' || token !== 'mock' || environment !== 'production' || pinId !== 'pin' || data.video.id !== 'saved') throw new Error('Falscher Auftrag');
+    if (state.outcome === 'uncertain') return { success:false, status:'FAILED', publicationUncertain:true, error:'Unklar' };
+    return { success:true, status:'PUBLISHED', externalId:'321' };
+  };`,
   '../../server/emailCampaignDeliveryAdmin.js': `export const runEmailCampaignDeliveries = async () => ({ reserved: 0, accepted: 0, failed: 0 });`,
-  './firebaseMembershipAdmin.js': `export const getFirebaseMember = async (_projectId, uid) => ({ uid, email: 'audit@example.com', emailVerified: true, disabled: false, tier: 'PRO', role: 'member' });`,
+  './firebaseMembershipAdmin.js': `export const getFirebaseMember = async (_projectId, uid) => ({ uid, email: 'audit@example.com', emailVerified: true, disabled: false, tier: 'PRO', role: globalThis.__instagramRetryAudit.role });`,
 };
 const bundle = await build({
   stdin: { contents: "export { ServerSchedulerWorker } from './src/services/serverSchedulerWorker'; export { PublishingService } from './src/services/publishingService';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false,
@@ -142,6 +152,34 @@ assert.equal(state.job.nextAttemptAt, undefined);
 await assert.rejects(publishingService.retryJob('audit-owner', state.job), /Unklarer Instagram-Status/);
 await assert.rejects(publishingService.processJob('audit-owner', state.job), /zuerst das Plattformprofil prüfen/);
 await worker.runTick(); assert.equal(state.calls, 1);
+assert.equal(state.tokenCalls,0);
+const videoJob = () => {
+  reset();
+  Object.assign(state.job, { platform:'PINTEREST', contentType:'PIN', contentId:'pin', payload:{ title:'Test', video:{id:'saved'} } });
+};
+videoJob();
+await worker.runTick();
+assert.equal(state.job.status,'FAILED');
+assert.equal(state.tokenCalls,0);
+state.role = 'admin';
+videoJob();
+state.job.scheduledAt = '2099-01-01T00:00:00Z';
+await worker.runTick();
+assert.equal(state.tokenCalls,0);
+state.job.scheduledAt = '2020-01-01T00:00:00Z';
+await worker.runTick();
+assert.equal(state.job.status,'PUBLISHED');
+assert.equal(state.job.externalId,'321');
+await worker.runTick();
+assert.equal(state.videoCalls,1);
+videoJob();
+state.outcome = 'uncertain';
+await worker.runTick();
+assert.equal(state.job.publicationUncertain,true);
+assert.equal(state.job.status,'FAILED');
+await worker.runTick();
+assert.equal(state.videoCalls,2);
+console.log('Pinterest-Videoaufträge für Rollen, Fälligkeit, Bestätigung und unklaren Ausgang geprüft.');
 delete (globalThis as any).__instagramRetryAudit;
 console.log('Instagram-Wiederholungen geprüft: 5/15 Minuten Wartezeit, Stopp nach drei Versuchen, Erfolg nach Fehler, Sperren, Geheimnisschutz und fehlende Grafik.');
 

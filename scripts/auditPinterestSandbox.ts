@@ -72,6 +72,13 @@ try {
     assert.equal(tokenCalls.length, before);
   }
   assert.equal(documents.size, 2);
+  const savedFetch = globalThis.fetch;
+  globalThis.fetch = async (input,init) => String(input).includes('/oauth/token')
+    ? Response.json({message:'private'}, {status:400}) : savedFetch(input,init);
+  await assert.rejects(oauth.loadPinterestAccessToken('project','owner','sandbox',true),
+    (error:any) => error instanceof oauth.PinterestAuthorizationError && error.status === 400 && !error.message.includes('private'));
+  globalThis.fetch = savedFetch;
+  assert.equal((await oauth.loadPinterestConnectionStatus('project','owner','sandbox')).connected,true);
   await oauth.deletePinterestConnection('project', 'owner', 'sandbox');
   assert.equal(documents.size, 1);
   assert.equal((await oauth.loadPinterestConnectionStatus('project', 'owner', 'sandbox')).connected, false);
@@ -85,6 +92,7 @@ try {
     return Response.json(pages.length === 1 ? { items: [], bookmark: 'next&safe' } : { items: [{ id: 'sandbox-board', name: 'Test' }] });
   };
   assert.equal((await listPinterestBoards('sandbox-access', 'sandbox'))[0].id, 'sandbox-board');
+  assert.equal(new URL(pages[0]).searchParams.get('page_size'),'25');
   assert.equal(new URL(pages[1]).searchParams.get('bookmark'), 'next&safe');
   globalThis.fetch = async () => Response.json({ items: [], bookmark: 'repeating' });
   await assert.rejects(listPinterestBoards('sandbox-access', 'sandbox'), /vollständig/);

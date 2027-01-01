@@ -10,7 +10,7 @@ export async function listPinterestBoards(accessToken: string, environment: Pint
   const seen = new Set<string>();
   let bookmark = '';
   for (let page = 0; page < 50; page++) {
-    const query = new URLSearchParams({ page_size: '250', ...(bookmark ? { bookmark } : {}) });
+    const query = new URLSearchParams({ page_size: environment === 'sandbox' ? '25' : '250', ...(bookmark ? { bookmark } : {}) });
     const response = await fetch(`${pinterestApiBase(environment)}/boards?${query}`, {
       headers: { Authorization: `Bearer ${accessToken.trim()}`, 'Content-Type': 'application/json' },
       redirect: 'error', signal: AbortSignal.timeout(15_000),
@@ -27,5 +27,7 @@ export async function listPinterestBoards(accessToken: string, environment: Pint
     bookmark = data.bookmark;
     seen.add(bookmark);
   }
-  throw new Error('Die Pinnwand-Liste konnte nicht vollständig geladen werden. Bitte erneut versuchen.');
+  throw new BoardPaginationError('Die Pinnwand-Liste konnte nicht vollständig geladen werden. Bitte erneut versuchen.');
 }
+
+export class BoardPaginationError extends Error {}

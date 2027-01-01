@@ -50,6 +50,8 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
     }
   }, [isOpen]);
   const isSandbox = environment === 'sandbox';
+  const [retry, setRetry] = useState(0);
+  const [boardsVerified, setBoardsVerified] = useState(false);
   const [accountConfig, setAccountConfig] = useState<PinterestAccountConfig>({ accessToken: '', isConnected: false });
   const [isTestingToken, setIsTestingToken] = useState<boolean>(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -89,6 +91,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
     if (!isOpen) return;
     let active = true;
     setAccountConfig({ accessToken: '', isConnected: false });
+    setBoardsVerified(false);
     setBoards([]);
     setSelectedBoardId('');
     setConnectionError(null);
@@ -108,7 +111,17 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
           if (!active) return;
           if (!result.success) {
             const status = result.pinterestStatus;
-            const message = status === 401 || status === 403
+            const message = result.reason === 'oauth' && [400,401,403].includes(status || 0)
+              ? { de: 'Pinterest hat die erneute Anmeldung abgelehnt. Bitte diese Umgebung erneut verbinden.',
+                  en: 'Pinterest rejected the sign-in renewal. Reconnect this environment.',
+                  pl: 'Pinterest odrzucił odnowienie logowania. Połącz ponownie to środowisko.' }
+              : result.reason === 'pagination'
+              ? { de: 'Pinterest hat keine vollständige Pinnwandliste geliefert.', en: 'Pinterest returned an incomplete board list.', pl: 'Pinterest zwrócił niepełną listę tablic.' }
+              : result.reason === 'timeout'
+              ? { de: 'Pinterest hat nicht rechtzeitig geantwortet.', en: 'Pinterest timed out.', pl: 'Przekroczono czas oczekiwania na Pinterest.' }
+              : result.reason === 'connection'
+              ? { de: 'Der Zugang konnte nicht geprüft werden. Bitte erneut versuchen.', en: 'Could not verify access. Try again.', pl: 'Nie udało się sprawdzić dostępu. Spróbuj ponownie.' }
+              : status === 401 || status === 403
               ? { de: 'Pinterest verweigert den Zugriff. Prüfe die Berechtigungen für diese Umgebung.',
                   en: 'Pinterest denied access. Check permissions for this environment.',
                   pl: 'Pinterest odmówił dostępu. Sprawdź uprawnienia dla tego środowiska.' }
@@ -117,6 +130,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
             setConnectionError(message[language] + (status ? ' (HTTP ' + status + ')' : ''));
             return;
           }
+          setBoardsVerified(true);
           setBoards(result.boards);
           const storedBoard = environment === 'production' ? result.boards.find(board => board.id === pin.pinterestBoardId) : undefined;
           setSelectedBoardId(storedBoard?.id || result.boards[0]?.id || '');
@@ -128,7 +142,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
       }
     })();
     return () => { active = false; };
-  }, [isOpen, environment, pin.id]);
+  }, [isOpen, environment, pin.id, retry]);
 
   const handleConnectPinterest = async () => {
     setIsTestingToken(true);
@@ -254,7 +268,9 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                 <Key className="w-4 h-4 text-rose-600" />{hubText("Pinterest API v5 Authentifizierung")}</span>
-              {accountConfig.isConnected ? (
+              {accountConfig.isConnected && !boardsVerified ? (
+                <span className="text-xs text-amber-800">{{de:'Pinnwandzugriff unbestätigt', en:'Board access unverified', pl:'Niepotwierdzony dostęp do tablic'}[language]}</span>
+              ) : accountConfig.isConnected ? (
                 <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full border border-emerald-200 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />{hubText("Verbunden")}</span>
               ) : (
@@ -277,6 +293,14 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
               </div>
             </div>
 
+            {connectionError && !boardsVerified && <div className="flex flex-wrap gap-3 text-xs font-bold underline">
+              <button type="button" disabled={isTestingToken || isPublishing} onClick={() => setRetry(n => n + 1)}>
+                {{de:'Zugriff erneut prüfen',en:'Retry access check',pl:'Sprawdź dostęp ponownie'}[language]}
+              </button>
+              {accountConfig.isConnected && <button type="button" disabled={isTestingToken || isPublishing} onClick={handleConnectPinterest}>
+                {{de:'Erneut verbinden',en:'Reconnect',pl:'Połącz ponownie'}[language]} · {isSandbox ? 'Sandbox' : 'Pinterest'}
+              </button>}
+            </div>}
             {connectionError && (
               <div className="p-3 bg-rose-50 text-rose-800 rounded-lg text-xs flex items-start gap-2 border border-rose-200">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -292,7 +316,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreatingBoard(!isCreatingBoard)}
-                disabled={!accountConfig.isConnected || isPublishing || isSubmittingBoard || isTestingToken}
+                disabled={!boardsVerified || !accountConfig.isConnected || isPublishing || isSubmittingBoard || isTestingToken}
                 className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1"
               >
                 <FolderPlus className="w-3.5 h-3.5" />
@@ -326,7 +350,7 @@ export const PinterestPublishModal: React.FC<PinterestPublishModalProps> = ({
                 disabled={isLoadingBoards || isPublishing || isSubmittingBoard}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:border-rose-500 outline-hidden"
               >
-                {!boards.length && <option value="">{isSandbox ? hubText("Bitte eine Test-Pinnwand erstellen") : hubText("Keine Pinnwand vorhanden")}</option>}
+                {!boards.length && <option value="">{!boardsVerified ? '—' : isSandbox ? hubText("Bitte eine Test-Pinnwand erstellen") : hubText("Keine Pinnwand vorhanden")}</option>}
                 {boards.map((b) => (
                   <option key={b.id} value={b.id}>
                     📌 {b.name} ({b.privacy || 'PUBLIC'})
