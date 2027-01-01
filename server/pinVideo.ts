@@ -16,7 +16,13 @@ export function objectName(uid: string, id: string) {
   if (!uid || typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Ungültige Video-ID');
   return encodeURIComponent('pin-videos/' + digest(uid) + '/' + id + '.mp4');
 }
-const bucket = (project: string) => encodeURIComponent(process.env.PIN_VIDEO_BUCKET || process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || project + '.firebasestorage.app');
+export function videoBuckets(project: string, env = process.env) {
+  const dedicated = env.PIN_VIDEO_BUCKET?.trim();
+  if (dedicated) return [encodeURIComponent(dedicated)];
+  const previous = env.FIREBASE_STORAGE_BUCKET?.trim() || env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || project + '.firebasestorage.app';
+  return [...new Set([env.LESSON_AUDIO_BUCKET?.trim() || previous, previous])].map(encodeURIComponent);
+}
+export class VideoStorageError extends Error {}
 const limit = 16 * 1024 * 1024;
 export async function validateVideo(bytes: Buffer) {
   if (!Buffer.isBuffer(bytes) || bytes.length > limit || bytes.toString('ascii', 4, 8) !== 'ftyp') throw new Error('MP4 erforderlich');
@@ -31,20 +37,33 @@ export async function validateVideo(bytes: Buffer) {
 }
 export async function saveVideo(project: string, uid: string, bytes: Buffer) {
   await validateVideo(bytes);
+  try { return await storeValidatedVideo(project,uid,bytes); }
+  catch (error) {
+    if (error instanceof VideoStorageError) throw error;
+    throw new VideoStorageError('unavailable');
+  }
+}
+async function storeValidatedVideo(project: string, uid: string, bytes: Buffer) {
   const id = digest(bytes);
-  const url = 'https://storage.googleapis.com/upload/storage/v1/b/' + bucket(project) + '/o?uploadType=media&ifGenerationMatch=0&name=' + objectName(uid,id);
+  const url = 'https://storage.googleapis.com/upload/storage/v1/b/' + videoBuckets(project)[0] + '/o?uploadType=media&ifGenerationMatch=0&name=' + objectName(uid,id);
   const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + await credential(), 'Content-Type': 'video/mp4' },
     body: new Uint8Array(bytes), redirect: 'error', signal: AbortSignal.timeout(30000) });
-  if (!res.ok && res.status !== 412) throw new Error('Speicherung fehlgeschlagen');
+  if (!res.ok && res.status !== 412) throw new VideoStorageError(String(res.status));
   return id;
 }
 export async function readVideo(project: string, uid: string, id: string) {
-  const url = 'https://storage.googleapis.com/storage/v1/b/' + bucket(project) + '/o/' + objectName(uid,id) + '?alt=media';
-  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + await credential() }, redirect: 'error', signal: AbortSignal.timeout(20000) });
-  if (!res.ok || Number(res.headers.get('content-length')) > limit) throw new Error('Video fehlt');
-  const bytes = Buffer.from(await res.arrayBuffer());
-  if (bytes.length > limit || digest(bytes) !== id) throw new Error('Video beschädigt');
-  return bytes;
+  const name = objectName(uid,id);
+  const token = await credential();
+  for (const bucket of videoBuckets(project)) {
+    const url = 'https://storage.googleapis.com/storage/v1/b/' + bucket + '/o/' + name + '?alt=media';
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+    if (res.status === 404) continue;
+    if (!res.ok || Number(res.headers.get('content-length')) > limit) throw new Error('Video fehlt');
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length > limit || digest(bytes) !== id) throw new Error('Video beschädigt');
+    return bytes;
+  }
+  throw new Error('Video fehlt');
 }
 
 export async function uploadMedia(api: (path: string, body?: object) => Promise<any>, bytes: Buffer, pause = () => new Promise<void>(done => setTimeout(done, 2000))) {

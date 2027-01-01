@@ -13,6 +13,10 @@ const copy = {
     noSteps: 'Für die Checkliste braucht der Pin Stichpunkte.',
     failed: 'Vorschau nicht verfügbar. Prüfe deine Admin-Anmeldung und das Pin-Bild.',
     unsupported: 'Kein H.264-Export verfügbar. Versuche es in einem aktuellen Chrome auf dem Desktop.',
+    storage: 'MP4 erstellt. Upload fehlgeschlagen. Prüfe Verbindung und Speicherzugriff.',
+    size: 'Das Video überschreitet 16 MB. Wähle eine kürzere Dauer.',
+    format: 'Der Server konnte das MP4-Format nicht bestätigen.',
+    assign: 'Video hochgeladen. Die Zuordnung zum Pin konnte nicht gespeichert werden.',
     error: 'Export fehlgeschlagen. Bitte erneut versuchen.',
     styles: { zoom: 'Sanfter Zoom', type: 'Zeile für Zeile', steps: 'Checkliste', split: 'Bild und Text', focus: 'Fokuskreis', curtain: 'Vorhang' },
   },
@@ -23,6 +27,10 @@ const copy = {
     noSteps: 'Add bullet points to the Pin to use the checklist.',
     failed: 'Preview unavailable. Check your admin sign-in and Pin image.',
     unsupported: 'H.264 export unavailable. Try a recent desktop version of Chrome.',
+    storage: 'MP4 created. Upload failed. Check your connection and storage access.',
+    size: 'Video exceeds 16 MB. Choose a shorter duration.',
+    format: 'The server could not verify the MP4 format.',
+    assign: 'Video uploaded but could not be linked to the Pin.',
     error: 'Export failed. Please try again.',
     styles: { zoom: 'Gentle zoom', type: 'Line by line', steps: 'Checklist', split: 'Image and text', focus: 'Focus ring', curtain: 'Curtain' },
   },
@@ -33,6 +41,10 @@ const copy = {
     noSteps: 'Dodaj punkty do pina, aby użyć listy kontrolnej.',
     failed: 'Podgląd niedostępny. Sprawdź logowanie administratora i obraz pina.',
     unsupported: 'Eksport H.264 jest niedostępny. Użyj aktualnej wersji Chrome na komputerze.',
+    storage: 'Utworzono MP4. Przesyłanie nie powiodło się. Sprawdź połączenie i dostęp do pamięci.',
+    size: 'Film przekracza 16 MB. Wybierz krótszy czas.',
+    format: 'Serwer nie potwierdził formatu MP4.',
+    assign: 'Film przesłano, ale nie udało się przypisać go do pina.',
     error: 'Eksport się nie udał. Spróbuj ponownie.',
     styles: { zoom: 'Łagodne zbliżenie', type: 'Wiersz po wierszu', steps: 'Lista kontrolna', split: 'Obraz i tekst', focus: 'Okrąg', curtain: 'Kurtyna' },
   },
@@ -59,7 +71,7 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
-  const [error, setError] = useState<'failed' | 'unsupported' | 'error'>();
+  const [error, setError] = useState<'failed' | 'unsupported' | 'error' | 'format' | 'size' | 'storage' | 'assign'>();
   const busy = progress !== null;
   useEffect(() => {
     const modal = dialog.current!;
@@ -99,6 +111,7 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
   async function download(save = false) {
     if (!studio || task.current) return;
     const controller = new AbortController();
+    let stage: 'error' | 'storage' | 'assign' = 'error';
     task.current = controller;
     setPlaying(false); setError(undefined); setProgress(0);
     try {
@@ -107,8 +120,10 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
       const blob = await exportPin(studio.scene, style, seconds, controller.signal, setProgress);
       controller.signal.throwIfAborted();
       if (save && onSave) {
+        stage = 'storage';
         const id = await uploadPin(blob,controller.signal);
         controller.signal.throwIfAborted();
+        stage = 'assign';
         if (await onSave({id,style,seconds}) === false) throw new Error();
         onClose();
         return;
@@ -120,7 +135,8 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error && e.message === 'unsupported' ? 'unsupported'
-        : e instanceof Error && e.message === 'denied' ? 'failed' : 'error');
+        : e instanceof Error && e.message === 'denied' ? 'failed'
+        : e instanceof Error && (e.message === 'format' || e.message === 'size') ? e.message : stage);
     } finally {
       if (task.current === controller) { task.current = null; setProgress(null); }
     }

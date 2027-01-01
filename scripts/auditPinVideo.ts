@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { GoogleAuth } from 'google-auth-library';
-import { objectName, publishVideo, uploadMedia, validateVideo } from '../server/pinVideo';
+import { readVideo, videoBuckets, objectName, publishVideo, uploadMedia, validateVideo } from '../server/pinVideo';
 import { requirePublishingMember } from '../server/publishingMemberAccess';
 import { preparePinterestQueuePayload } from '../src/utils/pinterestQueuePayload';
 import { buildPublicationEntries } from '../src/utils/publicationCalendar';
 import { videoPositions } from '../src/utils/pinMix';
 
+assert.deepEqual(videoBuckets('app',{}), ['app.firebasestorage.app']);
+assert.deepEqual(videoBuckets('app',{ LESSON_AUDIO_BUCKET:'media' }), ['media','app.firebasestorage.app']);
+assert.deepEqual(videoBuckets('app',{ PIN_VIDEO_BUCKET:'private', LESSON_AUDIO_BUCKET:'media' }), ['private']);
 const bytes = Buffer.from('Testdaten');
 const id = createHash('sha256').update(bytes).digest('hex');
 const video = { id, style: 'zoom', seconds: 6 } as const;
@@ -75,6 +78,23 @@ try {
   assert.equal((await post('other')).publicationUncertain,true);
   assert.equal((await post('other')).publicationUncertain,true);
   assert.equal(pins,2);
+  const previous = process.env;
+  try {
+    process.env = { ...previous, LESSON_AUDIO_BUCKET: 'media', FIREBASE_STORAGE_BUCKET: 'previous', PIN_VIDEO_BUCKET: '' };
+    const seen: string[] = [];
+    globalThis.fetch = async input => {
+      const url = new URL(String(input));
+      seen.push(url.pathname.split('/')[4]);
+      assert.ok(url.pathname.endsWith(objectName('a',id)));
+      return seen.length === 1 ? new Response(null,{status:404}) : new Response(bytes);
+    };
+    assert.deepEqual(await readVideo('test','a',id), bytes);
+    assert.deepEqual(seen,['media','previous']);
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return new Response(null,{status:403}); };
+    await assert.rejects(readVideo('test','a',id));
+    assert.equal(calls,1);
+  } finally { process.env = previous; }
 } finally {
   globalThis.fetch = originalFetch;
   GoogleAuth.prototype.getAccessToken = originalToken;
