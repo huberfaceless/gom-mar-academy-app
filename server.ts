@@ -57,7 +57,8 @@ import { accountVerificationEmailCopy, passwordResetEmailCopy, renderConsentEmai
 import { createMarketingUnsubscribeToken, isMarketingEmailSuppressed, unsubscribeMarketingEmail } from './server/emailUnsubscribeAdmin.js';
 import { pinterestApiBase } from './src/utils/pinterestEnvironment.js';
 import { requirePinterestEnvironment } from './server/pinterestEnvironmentMiddleware.js';
-import { BoardRequestError, listPinterestBoards } from './server/pinterestBoards.js';
+import { PinterestAuthorizationError } from './server/pinterestConnectionAdmin.js';
+import { BoardPaginationError, BoardRequestError, listPinterestBoards } from './server/pinterestBoards.js';
 import { completePinterestAuthorization, createPinterestAuthorizationUrl, deletePinterestConnection, loadPinterestAccessToken, loadPinterestConnectionStatus } from './server/pinterestConnectionAdmin.js';
 import { completeInstagramAuthorization, createInstagramAuthorizationUrl, deleteInstagramConnection, loadInstagramConnectionStatus, loadInstagramMedia, publishInstagramImage } from './server/instagramConnectionAdmin.js';
 import { completeYouTubeAuthorization, createYouTubeAuthorizationUrl, createYouTubeUploadSession, deleteYouTubeConnection, loadYouTubeConnectionStatus } from './server/youtubeConnectionAdmin.js';
@@ -3352,8 +3353,12 @@ Antworte im JSON-Format:
         () => loadPinterestAccessToken(FIREBASE_PROJECT_ID, userId, res.locals.pinterestEnvironment, true));
       res.json({ success: true, boards, environment: res.locals.pinterestEnvironment });
     } catch (err: unknown) {
-      const status = err instanceof BoardRequestError ? err.status : undefined;
-      res.status(502).json({ error: 'Fehler beim Laden der Pinterest Boards.', pinterestStatus: status });
+      const status = err instanceof BoardRequestError || err instanceof PinterestAuthorizationError ? err.status : undefined;
+      const reason = err instanceof PinterestAuthorizationError ? 'oauth'
+        : err instanceof BoardPaginationError ? 'pagination'
+        : err instanceof Error && err.name === 'TimeoutError' ? 'timeout'
+        : err instanceof BoardRequestError ? 'boards' : 'connection';
+      res.status(502).json({ error: 'Fehler beim Laden der Pinterest Boards.', pinterestStatus: status, reason });
     }
   });
 

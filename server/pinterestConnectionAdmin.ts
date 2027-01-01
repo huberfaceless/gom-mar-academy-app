@@ -102,6 +102,10 @@ const validateState = (state: string, cookieNonce: string) => {
   return { userId: decoded.userId, environment: parsePinterestEnvironment(decoded.environment) };
 };
 
+export class PinterestAuthorizationError extends Error {
+  constructor(readonly status: number) { super('Pinterest-Anmeldung konnte nicht bestätigt werden.'); }
+}
+
 const requestToken = async (parameters: URLSearchParams, environment: PinterestEnvironment): Promise<PinterestTokenResponse> => {
   const response = await fetch(`${pinterestApiBase(environment)}/oauth/token`, {
     method: 'POST',
@@ -109,10 +113,10 @@ const requestToken = async (parameters: URLSearchParams, environment: PinterestE
       Authorization: `Basic ${Buffer.from(`${getClientId()}:${getClientSecret()}`).toString('base64')}`,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-    body: parameters.toString(),
+    body: parameters.toString(), redirect: 'error', signal: AbortSignal.timeout(15000),
   });
   const data = await response.json().catch(() => ({})) as PinterestTokenResponse;
-  if (!response.ok || !data.access_token) throw new Error(data.message || 'Pinterest konnte die Anmeldung nicht abschließen.');
+  if (!response.ok || !data.access_token) throw new PinterestAuthorizationError(response.ok ? 502 : response.status);
   return data;
 };
 
