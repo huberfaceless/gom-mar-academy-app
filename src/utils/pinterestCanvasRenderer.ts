@@ -1,3 +1,4 @@
+import { brandFonts, brandProfile } from './pinBrandProfile';
 import { isVital50Project } from './contentProjectAccess';
 import { renderBottomLeftPin } from './pinterestBottomLeftRenderer';
 import { pinBrandText, projectPinWebsite } from './pinBranding';
@@ -11,6 +12,7 @@ export interface CanvasRenderOptions {
   height?: number; // default 1620
   customBgUrl?: string;
   watermark?: boolean;
+  captureLogo?: (logo: HTMLImageElement) => void;
   captureBackdrop?: (canvas: HTMLCanvasElement, accent: string) => void;
 }
 
@@ -240,6 +242,16 @@ export async function renderPinToCanvas(
   const width = options.width || 1080;
   const height = options.height || 1620;
 
+  // The Instagram renderer shares this function but uses a 4:5 canvas.
+  if (height * 4 === width * 5 && projectSettings.pinBrand) projectSettings = {...projectSettings,pinBrand:null};
+  const brand = brandProfile(projectSettings);
+  let logo: HTMLImageElement | undefined;
+  if (brand?.logo) {
+    logo = new Image();
+    logo.src = brand.logo;
+    await logo.decode();
+    options.captureLogo?.(logo);
+  }
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
@@ -251,7 +263,8 @@ export async function renderPinToCanvas(
     pin.angle === 'mistake' ? 'amber' :
     pin.angle === 'list' ? 'teal' : 'berry'
   );
-  const palette = THEME_PALETTES[themeName] || THEME_PALETTES.emerald;
+  const theme = THEME_PALETTES[themeName] || THEME_PALETTES.emerald;
+  const palette = brand ? { ...theme, accent: brand.accent, primary: brand.background } : theme;
   const templateStyle: PinTemplateStyle = pin.templateStyle || 'vital50_clean';
 
   // 1. Draw Background Image or Fallback Gradient
@@ -282,13 +295,13 @@ export async function renderPinToCanvas(
     ctx.fillRect(0, 0, width, height);
   }
 
-  options.captureBackdrop?.(canvas, palette.accent);
+  options.captureBackdrop?.(canvas, brand?.accent || palette.accent);
 
-  if (pin.weeklyLayout != null && renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage)) return;
+  if (pin.weeklyLayout != null && renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage, logo)) return;
 
-  if (pin.weeklyLayout !== null && projectSettings.pinterestTextPosition === 'bottom-left') { renderBottomLeftPin(ctx, width, height, pin, projectSettings); return; }
+  if (pin.weeklyLayout !== null && projectSettings.pinterestTextPosition === 'bottom-left') { renderBottomLeftPin(ctx, width, height, pin, projectSettings, logo); return; }
 
-  if (renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage)) return;
+  if (renderAnalyzedPin(ctx, width, height, pin, projectSettings, backgroundImage, logo)) return;
 
   // 2. High-Contrast Overlay Gradient
   const overlayGrad = ctx.createLinearGradient(0, 0, 0, height);
@@ -311,6 +324,7 @@ export async function renderPinToCanvas(
   ctx.fillRect(0, 0, width, height);
 
   // 3. Top Branding Header Bar
+  const family = brand ? brandFonts[brand.font] : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   const brandText = pinBrandText(pin, projectSettings);
   const categoryBadge = pin.customBadge || (
     pin.angle === 'problem' ? 'RATGEBER AB 50' :
@@ -330,16 +344,19 @@ export async function renderPinToCanvas(
 
   // Brand Name on Left
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `900 28px ${family}`;
   ctx.textAlign = 'left';
-  ctx.fillText(`✨ ${brandText}`, 95, 110);
+  if (logo) {
+    ctx.drawImage(logo,90,64,120,72);
+    ctx.fillText(brandText,222,110,width-660);
+  } else ctx.fillText(`✨ ${brandText}`, 95, 110);
 
   // Category Tag on Right
   drawRoundedRect(ctx, width - 420, 72, 340, 56, 28);
   ctx.fillStyle = palette.badgeBg;
   ctx.fill();
   ctx.fillStyle = palette.badgeText;
-  ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `800 20px ${family}`;
   ctx.textAlign = 'center';
   ctx.fillText(categoryBadge, width - 250, 107);
   ctx.restore();
@@ -353,13 +370,13 @@ export async function renderPinToCanvas(
     ctx.save();
     // Angle Eyebrow
     ctx.fillStyle = palette.highlightBg;
-    ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `800 28px ${family}`;
     ctx.textAlign = 'left';
     ctx.fillText((pin.angleLabel || 'WICHTIGE CHECKLISTE').toUpperCase(), startX, 220);
 
     // Big Headline
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 56px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `900 56px ${family}`;
     const { endY } = wrapText(ctx, pin.title, startX, 290, contentWidth, 68, 3);
 
     // Divider Line
@@ -392,7 +409,7 @@ export async function renderPinToCanvas(
 
       // Text
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.font = `700 32px ${family}`;
       ctx.textAlign = 'left';
       ctx.fillText(item, startX + 100, listY + 62);
 
@@ -426,7 +443,7 @@ export async function renderPinToCanvas(
 
     // Headline inside Box
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 64px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `900 64px ${family}`;
     ctx.textAlign = 'left';
     wrapText(ctx, pin.title, startX + 40, currentY + 90, contentWidth - 80, 76, 4);
 
@@ -440,7 +457,7 @@ export async function renderPinToCanvas(
       ctx.fill();
 
       ctx.fillStyle = palette.highlightBg;
-      ctx.font = '800 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.font = `800 34px ${family}`;
       wrapText(ctx, `👉 ${subText}`, startX + 30, currentY + 65, contentWidth - 60, 48, 2);
     }
     ctx.restore();
@@ -452,7 +469,7 @@ export async function renderPinToCanvas(
 
     // Angle Eyebrow Tag
     ctx.fillStyle = palette.highlightBg;
-    ctx.font = '800 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `800 28px ${family}`;
     ctx.textAlign = 'left';
     ctx.fillText((pin.angleLabel || projectSettings.name || 'RATGEBER').toUpperCase(), startX, currentY);
 
@@ -460,7 +477,7 @@ export async function renderPinToCanvas(
 
     // Massive Main Headline
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 68px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `900 68px ${family}`;
     const { endY } = wrapText(ctx, pin.title, startX, currentY, contentWidth, 82, 4);
 
     // Vibrant Accent Divider Bar
@@ -479,7 +496,7 @@ export async function renderPinToCanvas(
     ctx.stroke();
 
     ctx.fillStyle = '#f1f5f9';
-    ctx.font = '600 34px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.font = `600 34px ${family}`;
     wrapText(ctx, subText, startX + 35, cardY + 65, contentWidth - 70, 48, 3);
     ctx.restore();
   }
@@ -496,12 +513,12 @@ export async function renderPinToCanvas(
 
   // CTA Text on Left
   ctx.fillStyle = palette.highlightBg;
-  ctx.font = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `800 24px ${family}`;
   ctx.textAlign = 'left';
   ctx.fillText('MEHR ERFAHREN:', 95, bottomCardY + 60);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `700 32px ${family}`;
   const displayUrl = projectPinWebsite(projectSettings);
   ctx.fillText(displayUrl, 95, bottomCardY + 105);
 
@@ -517,7 +534,7 @@ export async function renderPinToCanvas(
   ctx.stroke();
 
   ctx.fillStyle = palette.ctaText;
-  ctx.font = '900 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.font = `900 30px ${family}`;
   ctx.textAlign = 'center';
   ctx.fillText(ctaBtnText, btnX + btnWidth / 2, bottomCardY + 92);
   ctx.restore();

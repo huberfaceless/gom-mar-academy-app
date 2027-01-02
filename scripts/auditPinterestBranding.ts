@@ -81,3 +81,39 @@ const editorHtml=editor(business);
 assert.equal(find(editorHtml,node=>node.type==='img'&&node.props.src===CURATED_HEALTH_PHOTOS[0].url),undefined);
 assert.ok(find(editor(business,{...pin,imageUrl:ownImage}),node=>node.type==='img'&&node.props.src===ownImage));
 console.log('Projektbezogene Bildauswahl geprüft: Gesundheitsgalerie nur für Vital50, andere Projekte ohne fremde Vorauswahl, Upload und explizite Bilder erhalten.');
+
+import { brandProfile, initialBrand, projectMotion, compactLogo } from '../src/utils/pinBrandProfile';
+import { PinBrandFields } from '../src/components/ContentEngine/PinBrandFields';
+const branded: ProjectSettings = { ...business, pinBrand:{...initialBrand,accent:'#ac1234',font:'serif',motion:'steps',videoPercent:75,seconds:15} };
+const profile = brandProfile(branded)!;
+assert.equal(brandProfile(vital),null);
+assert.equal(brandProfile({...branded,pinBrand:null}),null);
+assert.equal(projectMotion(pin,profile),'zoom');
+assert.equal(projectMotion({...pin,bulletPoints:['One']},profile),'steps');
+assert.equal(projectMotion(pin,{...profile,motion:'curtain'}),'curtain');
+const invalid = brandProfile({pinBrand:{...profile,background:'#ffffff',foreground:'#ffffff',logo:'https://example.org/logo',seconds:99,font:'constructor',motion:'unknown',videoPercent:199} as any})!;
+assert.deepEqual([invalid.foreground,invalid.logo,invalid.seconds,invalid.font,invalid.motion,invalid.videoPercent],['#000000','',10,'sans','auto',50]);
+await assert.rejects(compactLogo({type:'image/svg+xml',size:10} as File));
+await assert.rejects(compactLogo({type:'image/png',size:2_000_001} as File));
+const profileForm = (videoEnabled:boolean) => renderToStaticMarkup(React.createElement(LanguageProvider,null,
+  React.createElement(PinBrandFields,{project:branded,videoEnabled,busy:false,setBusy(){},update(){}})));
+assert.match(profileForm(true),/75%/);
+assert.ok(!profileForm(false).includes('75%'));
+const colors:string[]=[];
+const fonts:string[]=[];
+const brandCanvas = {getContext:()=>new Proxy({
+  measureText:(t:string)=>({width:t.length*10}), createLinearGradient:()=>({addColorStop(){}}),
+}, {get:(obj,key)=>Reflect.get(obj,key) ?? (()=>{}),set:(obj,key,value)=>{
+  if(key==='fillStyle') colors.push(value);
+  if(key==='font') fonts.push(value);
+  return Reflect.set(obj,key,value);
+}})} as unknown as HTMLCanvasElement;
+for (const weeklyLayout of [0,1,2,3,4,5]) {
+  colors.length=fonts.length=0;
+  await renderPinToCanvas(brandCanvas,{...pin,weeklyLayout},branded);
+  assert.ok(colors.includes('#ac1234') && fonts.some(font=>font.includes('Georgia')));
+}
+colors.length=fonts.length=0;
+await renderPinToCanvas(brandCanvas,{...pin,weeklyLayout:0},branded,{width:1080,height:1350});
+assert.ok(!colors.includes('#ac1234') && !fonts.some(font=>font.includes('Georgia')));
+console.log('Brand profile, six layouts, contrast, project and channel isolation PASS');

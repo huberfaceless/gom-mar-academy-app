@@ -1,3 +1,4 @@
+import { PinBrandFields } from './PinBrandFields';
 import { WEAREREAL_SOURCE_URL } from '../../utils/wearerealPromotion';
 import { automaticWordPressPublication, wordpressSiteOrigin, GOMO_WORDPRESS_ORIGIN } from '../../utils/wordpressSites';
 import { publicResearchUrl, resolveEditorialStrategy } from '../../utils/editorialStrategy';
@@ -10,6 +11,7 @@ import { ProjectSettings } from '../../types/contentEngine';
 
 interface ProjectSettingsModalProps {
   fixedPinPosition?: boolean;
+  videoEnabled?: boolean;
   isOpen: boolean;
   onClose: () => void;
   project: ProjectSettings;
@@ -19,6 +21,7 @@ interface ProjectSettingsModalProps {
 export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   isOpen,
   fixedPinPosition = false,
+  videoEnabled = false,
   onClose,
   project,
   onSave,
@@ -26,6 +29,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
   const { language, hubText } = useContentHubCopy();
   const [formData, setFormData] = useState<ProjectSettings>({ ...project });
   const [newTopic, setNewTopic] = useState('');
+  const [logoBusy,setLogoBusy] = useState(false);
   const [linkError, setLinkError] = useState('');
 
   useEffect(() => {
@@ -58,6 +62,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (logoBusy) return;
     let defaultTargetUrl: string;
     try { defaultTargetUrl = resolvePinterestTargetUrl(formData.defaultTargetUrl); }
     catch (error) { setLinkError((error as Error).message); return; }
@@ -245,6 +250,8 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             </div>
           </div>
 
+          <PinBrandFields videoEnabled={videoEnabled} key={formData.id} project={formData} busy={logoBusy} setBusy={setLogoBusy}
+            update={pinBrand=>setFormData(prev=>({...prev,pinBrand}))}/>
           {wordpressSiteOrigin(formData.websiteUrl) === GOMO_WORDPRESS_ORIGIN && <label className="block rounded-xl border border-emerald-200 p-4 text-sm">
             <input type="checkbox" checked={automaticWordPressPublication(formData)} onChange={event => setFormData({ ...formData, wordpressAutoPublish: event.target.checked })} />{' '}
             {hubText("Neue Blogartikel sofort auf gomo-marketing.at veröffentlichen")}
@@ -314,7 +321,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900"
             >{hubText("Abbrechen")}</button>
             <button
-              type="submit"
+              type="submit" disabled={logoBusy}
               className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl shadow-xs flex items-center gap-2"
             >
               <Save className="w-4 h-4" />{hubText("Einstellungen speichern")}</button>

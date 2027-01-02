@@ -1,3 +1,4 @@
+import { brandFonts, brandProfile } from './pinBrandProfile';
 import type { PinterestPin, ProjectSettings } from '../types/contentEngine';
 import { pinBrandText } from './pinBranding';
 import { renderPinToCanvas } from './pinterestCanvasRenderer';
@@ -16,26 +17,30 @@ function surface() {
 
 export async function preparePin(pin: PinterestPin, settings: ProjectSettings) {
   const poster = surface(), photo = surface();
+  const profile = brandProfile(settings);
+  let logo: HTMLImageElement | undefined;
   let accent = '#0f766e';
   await document.fonts.ready;
   await renderPinToCanvas(poster, pin, settings, {
+    captureLogo: image => { logo = image; },
     captureBackdrop: (canvas, color) => {
       photo.getContext('2d')!.drawImage(canvas, 0, 0);
-      accent = normalizePinDesign(pin.design)?.accent || color;
+      accent = profile?.accent || normalizePinDesign(pin.design)?.accent || color;
     },
   });
   const points = (pin.bulletPoints || []).map(s => s.trim()).filter(Boolean).slice(0, 4);
   const title = pin.title.trim();
   const brand = pinBrandText(pin, settings);
   const subtitle = pin.subHook?.trim() || '';
-  return { poster, photo, accent, points, title, brand, subtitle };
+  return { poster, photo, accent, points, title, brand, subtitle,
+    ...(profile ? { family: brandFonts[profile.font], logo } : {}) };
 }
 export type Scene = Awaited<ReturnType<typeof preparePin>>;
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, size: number, rows: number) {
+function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, size: number, rows: number, family = 'Arial, sans-serif') {
   let lines: string[];
   do {
-    ctx.font = `bold ${size}px Arial, sans-serif`;
+    ctx.font = `bold ${size}px ${family}`;
     lines = [''];
     for (const word of text.split(/\s+/)) {
       const current = lines.length - 1;
@@ -74,8 +79,10 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, style: Style,
     c.fillRect(0, 680 + 150 * (1 - ease(t * 5)), W, H);
   }
   c.fillStyle = '#fff';
-  c.font = 'bold 34px Arial, sans-serif';
-  c.fillText(brand, 76, 110, 928);
+  const family = scene.family || 'Arial, sans-serif';
+  c.font = `bold 34px ${family}`;
+  if (scene.logo) c.drawImage(scene.logo,76,45,120,72);
+  c.fillText(brand, scene.logo ? 216 : 76, 110, scene.logo ? 788 : 928);
   c.fillStyle = accent;
   c.fillRect(76, 142, 160 + 768 * ease(t * 2), 10);
   if (center) {
@@ -90,7 +97,7 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, style: Style,
   }
   c.textAlign = center ? 'center' : 'left';
   const width = center ? 760 : 928;
-  const heading = wrap(c, title, width, steps ? 76 : center ? 88 : 102, steps ? 4 : 5);
+  const heading = wrap(c, title, width, steps ? 76 : center ? 88 : 102, steps ? 4 : 5,family);
   const middle = steps ? 486 : center ? 800 : 1070;
   const start = middle - heading.lines.length * heading.step / 2 + heading.step * .78;
   c.fillStyle = '#fff';
@@ -114,13 +121,13 @@ export function drawFrame(canvas: HTMLCanvasElement, scene: Scene, style: Style,
       c.fillStyle = colorContrast(accent, '#ffffff') > 4.5 ? '#fff' : '#000';
       c.font = 'bold 40px Arial'; c.fillText(String(i + 1), 30, 14);
       c.fillStyle = '#fff';
-      const item = wrap(c, point, 800, 44, 2);
+      const item = wrap(c, point, 800, 44, 2,family);
       item.lines.forEach((line, j) => c.fillText(line, 118, 12 + j * item.step, 800));
       c.restore();
     });
   } else if (subtitle) {
     c.globalAlpha = ease((t - .32) * 6);
-    const sub = wrap(c, subtitle, 920, 48, 2);
+    const sub = wrap(c, subtitle, 920, 48, 2,family);
     sub.lines.forEach((line, j) => c.fillText(line, center ? 540 : 76, 1420 + j * sub.step, 920));
     c.globalAlpha = 1;
   }

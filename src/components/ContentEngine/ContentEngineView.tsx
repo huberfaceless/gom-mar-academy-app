@@ -224,9 +224,15 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
 
   const visibleProjects = projects.filter(project => canUseContentProject(project, isAdmin));
   const activeProjectSettings = visibleProjects.find((p) => p.id === selectedProjectId) || createStarterProjects(userId, isAdmin)[0];
-  const { scopedProjects, activeProject: activeContentProject } = selectContentProjectScope(
+  const { scopedProjects, activeProject: selectedCampaign } = selectContentProjectScope(
     contentProjects.filter(project => canUseContentProject(project.projectSettings, isAdmin)), activeProjectSettings.id, selectedContentProject?.id,
   );
+  // Read the live profile only for campaigns belonging to this project.
+  // Keep the campaign's article URL and other saved settings intact.
+  const activeContentProject = React.useMemo(() => selectedCampaign && selectedCampaign.projectSettings.id === activeProjectSettings.id
+    && activeProjectSettings.pinBrand !== undefined && selectedCampaign.projectSettings.pinBrand !== activeProjectSettings.pinBrand
+    ? { ...selectedCampaign, projectSettings: { ...selectedCampaign.projectSettings, pinBrand: activeProjectSettings.pinBrand } }
+    : selectedCampaign, [selectedCampaign, activeProjectSettings.id, activeProjectSettings.pinBrand]);
   const activeBrief = activeContentProject?.contentBrief;
   const needsResearchReview = activeBrief?.needsResearchReview
     ?? Boolean(activeBrief?.searchConsoleReport || activeBrief?.keywordPlannerReport);
@@ -323,7 +329,9 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
     if (currentProject && currentProject.projectSettings.id === updatedSettings.id) {
       contentSaved = await handleUpdateActiveProject({
         ...currentProject,
-        projectSettings: updatedSettings,
+        projectSettings: currentProject.campaignSource?.url
+          ? { ...updatedSettings, defaultTargetUrl: currentProject.campaignSource.url }
+          : updatedSettings,
       });
     }
 
@@ -673,7 +681,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
       {saveNotice && <p role="status" className="text-emerald-700">{saveNotice}</p>}
       {errorMsg && <p role="alert" className="text-red-700">{errorMsg}</p>}
       <button type="button" onClick={openNewProject} className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white">{hubText('Neues Projekt anlegen')}</button>
-      <ProjectSettingsModal fixedPinPosition={isAdmin} isOpen={isSettingsModalOpen} project={projectBeingEdited || activeProjectSettings} onClose={() => setIsSettingsModalOpen(false)} onSave={handleSaveProjectSettings} />
+      <ProjectSettingsModal fixedPinPosition={isAdmin} videoEnabled={isAdmin} isOpen={isSettingsModalOpen} project={projectBeingEdited || activeProjectSettings} onClose={() => setIsSettingsModalOpen(false)} onSave={handleSaveProjectSettings} />
     </section>
   );
 
@@ -1214,7 +1222,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
 
       {/* Project Settings Modal */}
       <ProjectSettingsModal
-        fixedPinPosition={isAdmin}
+        fixedPinPosition={isAdmin} videoEnabled={isAdmin}
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         project={projectBeingEdited || activeProjectSettings}

@@ -22,7 +22,7 @@ function ImagePreview({ card, settings, fallback }: { card: Card; settings: Proj
     setFailed(false);
     setSrc('');
     async function load() {
-      if (!jobId && pin.weeklyLayout !== undefined) {
+      if (!jobId && (pin.weeklyLayout !== undefined || settings.pinBrand)) {
         const source = document.createElement('canvas');
         await renderPinToCanvas(source, pin, settings);
         if (!signal.aborted) canvas.current?.getContext('2d')?.drawImage(source, 0, 0, 240, 360);

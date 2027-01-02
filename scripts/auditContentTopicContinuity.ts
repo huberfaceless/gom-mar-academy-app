@@ -29,6 +29,7 @@ let saved = [first, second, other];
 const slots: any[] = []; const deps: any[][] = [];
 let cursor = 0; let dirty = false; let effects: Array<() => void> = [];
 const hookReact = {
+  useMemo: (factory: () => unknown) => factory(),
   createElement: (type: any, props: any, ...children: any[]) => ({ type, props: { ...props, children } }),
   useState(initial: any) { const i = cursor++; if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial; return [slots[i], (value: any) => { const next = typeof value === 'function' ? value(slots[i]) : value; if (!Object.is(next, slots[i])) { slots[i] = next; dirty = true; } }]; },
   useRef(value: any) { const i = cursor++; if (!(i in slots)) slots[i] = { current: value }; return slots[i]; },

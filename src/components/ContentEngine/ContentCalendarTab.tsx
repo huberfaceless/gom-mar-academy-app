@@ -485,7 +485,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
     if (item.platform === 'PINTEREST') {
       const pin = project.pinterestPins.find((entry, index) => (entry.id || `pin_${index}`) === item.id);
       if (pin?.video) return item.payloadData;
-      if (pin?.weeklyLayout !== undefined) {
+      if (pin && (pin.weeklyLayout !== undefined || project.projectSettings.pinBrand)) {
         const canvas = document.createElement('canvas');
         await renderPinToCanvas(canvas, pin, project.projectSettings);
         return { ...item.payloadData, imageUrl: undefined, imageBase64: canvas.toDataURL('image/jpeg', 0.82) };
