@@ -1,3 +1,5 @@
+import { PinWindowFields } from './PinWindowFields';
+import { validWindow } from '../../utils/pinSchedule';
 import { PinBrandFields } from './PinBrandFields';
 import { WEAREREAL_SOURCE_URL } from '../../utils/wearerealPromotion';
 import { automaticWordPressPublication, wordpressSiteOrigin, GOMO_WORDPRESS_ORIGIN } from '../../utils/wordpressSites';
@@ -62,7 +64,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (logoBusy) return;
+    if (logoBusy || (formData.pinWindow && !validWindow(formData.pinWindow))) return;
     let defaultTargetUrl: string;
     try { defaultTargetUrl = resolvePinterestTargetUrl(formData.defaultTargetUrl); }
     catch (error) { setLinkError((error as Error).message); return; }
@@ -250,6 +252,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
             </div>
           </div>
 
+          <PinWindowFields value={formData.pinWindow} change={pinWindow=>setFormData(prev=>({...prev,pinWindow}))}/>
           <PinBrandFields videoEnabled={videoEnabled} key={formData.id} project={formData} busy={logoBusy} setBusy={setLogoBusy}
             update={pinBrand=>setFormData(prev=>({...prev,pinBrand}))}/>
           {wordpressSiteOrigin(formData.websiteUrl) === GOMO_WORDPRESS_ORIGIN && <label className="block rounded-xl border border-emerald-200 p-4 text-sm">
@@ -321,7 +324,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900"
             >{hubText("Abbrechen")}</button>
             <button
-              type="submit" disabled={logoBusy}
+              type="submit" disabled={logoBusy || Boolean(formData.pinWindow && !validWindow(formData.pinWindow))}
               className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl shadow-xs flex items-center gap-2"
             >
               <Save className="w-4 h-4" />{hubText("Einstellungen speichern")}</button>

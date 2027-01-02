@@ -29,6 +29,7 @@ export type PublishContentType = 'ARTICLE' | 'PIN' | 'INSTAGRAM_POST' | 'VIDEO' 
 export type SchedulerJobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 
 export interface ProjectSettings {
+  pinWindow?: import('../utils/pinSchedule').PinWindow;
   pinBrand?: import('../utils/pinBrandProfile').BrandProfile | null;
   promotionPreset?: 'wearereal';
   storytelling?: boolean;

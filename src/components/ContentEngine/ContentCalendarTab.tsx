@@ -1,3 +1,4 @@
+import { PinPlanner } from './PinPlanner';
 import { PinCampaignPreview } from './PinCampaignPreview';
 import { PinVideoPreview } from './PinVideo';
 import { isEditablePinterestTarget } from '../../utils/pinterestTargetUrl';
@@ -87,6 +88,8 @@ const toScheduledIso = (localDateTime?: string): string => {
 };
 
 interface ContentCalendarTabProps {
+  campaigns?: CentralContentProject[];
+  pinWindow?: CentralContentProject['projectSettings']['pinWindow'];
   onOpenWordPress?: () => void;
   project: CentralContentProject;
   onUpdateProject: (updated: CentralContentProject) => void | boolean | Promise<void | boolean>;
@@ -137,7 +140,7 @@ const getTriggerLabel = (trigger: string): string => {
 };
 
 export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
-  project,
+  project, campaigns = [], pinWindow,
   onOpenWordPress,
   onUpdateProject,
 }) => {
@@ -954,6 +957,10 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         </div>
       )}
 
+      {filteredItems.some(item => item.platform === 'PINTEREST') &&
+        <PinPlanner project={project} campaigns={campaigns} uid={user?.uid || ''} window={pinWindow}
+          disabled={hasPendingDate || isEnqueueing || Boolean(savingBoardId) || isLoadingJobs || Boolean(activeJobRunningId)}
+          save={onUpdateProject}/>}
       {filteredItems.some(item => item.platform === 'PINTEREST') &&
         <PinCampaignPreview settings={project.projectSettings} cards={filteredItems.filter(item => item.platform === 'PINTEREST').map((item, index) => {
           const pin = project.pinterestPins[index];
