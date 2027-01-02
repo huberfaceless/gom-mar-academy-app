@@ -185,6 +185,7 @@ assert.match(calendar, /formatLocalDateTime\(matchingJob\.scheduledAt\)/,
 
 // Den echten Service mit einem isolierten Firestore-Adapter ausführen: kein Cloud-Zugriff.
 let documents: Record<string, any> = {};
+let queueRead: (parts: unknown[]) => Promise<any>;
 let cachedPublishing: any[] = [];
 let cachedScheduler: any[] = [];
 let failCommit = false;
@@ -210,6 +211,7 @@ const mock = {
   collection: (_db: unknown, name: string) => name,
   query: (...parts: any[]) => parts,
   where: (...parts: any[]) => parts,
+  getDocsFromServer: (parts: unknown[]) => queueRead(parts),
   getDocs: async () => ({ docs: Object.keys(documents).filter(key => key.startsWith('schedulerJobs/')).map(snapshot) }),
   deleteField: () => deletedField,
   runTransaction: async (_db: unknown, callback: (transaction: any) => Promise<void>) => {
@@ -236,13 +238,56 @@ const bundled = await build({
     builder.onLoad({ filter: /.*/, namespace: 'audit-mock' }, args => {
       if (args.path.endsWith('firebase/config')) return { contents: 'export const db = {}; export const isFirestoreOperational = () => true; export const setFirestoreOperational = () => {}; export const handleFirestoreError = () => {};', loader: 'js' };
       const names = args.path === 'firebase/firestore'
-        ? ['collection', 'doc', 'setDoc', 'getDoc', 'getDocs', 'query', 'where', 'deleteDoc', 'updateDoc', 'runTransaction', 'deleteField', 'writeBatch']
+        ? ['collection', 'doc', 'setDoc', 'getDoc', 'getDocs', 'getDocsFromServer', 'query', 'where', 'deleteDoc', 'updateDoc', 'runTransaction', 'deleteField', 'writeBatch']
         : ['loadAllProjectSettings', 'saveAllProjectSettings', 'loadAllContentProjects', 'saveAllContentProjects', 'loadAllPublishingJobs', 'saveAllPublishingJobs', 'loadAllSchedulerJobs', 'saveAllSchedulerJobs', 'DEFAULT_VITAL50_PROJECT', 'createStarterProjects', 'migrateLegacyContentStorage', 'removeContentProjectLocally', 'reconcileContentProjectCache'];
       return { contents: names.map(name => `export const ${name} = (...args) => globalThis.__publishingScheduleAudit.${name}(...args);`).join('\n'), loader: 'js' };
     });
   } }],
 });
 const { FirestoreContentService: scheduleService } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
+cachedPublishing = [{ id: 'another-project' }];
+let reads = 0;
+queueRead = async parts => {
+  assert.deepEqual(parts, ['publishingJobs', ['userId', '==', 'owner'], ['contentProjectId', '==', 'content']]);
+  if (++reads === 1) throw { code: 'unavailable' };
+  await new Promise(resolve => setTimeout(resolve, 1600));
+  return { docs: [{ id: 'confirmed', data: () => ({ contentProjectId: 'content' }) }] };
+};
+assert.equal((await scheduleService.getPublishingJobs('owner', 'content'))[0].id, 'confirmed');
+assert.equal(reads, 2);
+assert.equal(cachedPublishing[0].id, 'another-project');
+queueRead = async () => { reads++; throw { code: 'permission-denied' }; };
+await assert.rejects(scheduleService.getPublishingJobs('owner', 'content'), /Firestore/);
+assert.equal(reads, 3);
+cachedPublishing = [];
+
+const loadSource = calendar.slice(calendar.indexOf('  const loadJobs = useCallback'), calendar.indexOf('  // Trigger server background sweep'));
+const queueContext: any = vm.createContext({
+  user: { uid: 'owner' }, project: { id: 'content' }, jobsRequestId: { current: 0 }, readingQueue: { current: false },
+  useCallback: (fn: any) => fn, setIsLoadingJobs: () => {}, authenticatedFetch: async () => ({ json: async () => ({}) }),
+  setPublishingJobs: (jobs: any[]) => { queueContext.jobs = jobs; },
+  setQueueState: (state: string) => { queueContext.state = state; },
+  FirestoreContentService: { getPublishingJobs: async () => { throw Error('offline'); } },
+});
+vm.runInContext(ts.transpileModule(loadSource + '\nglobalThis.load = loadJobs;', {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText, queueContext);
+await queueContext.load();
+assert.equal(queueContext.state, 'error');
+queueContext.FirestoreContentService.getPublishingJobs = async () => [{ id: 'confirmed' }];
+await queueContext.load(true);
+assert.equal(queueContext.state, 'ready');
+assert.equal(queueContext.jobs[0].id, 'confirmed');
+let rejectOld!: (reason: Error) => void;
+queueContext.FirestoreContentService.getPublishingJobs = () => new Promise((_, reject) => { rejectOld = reject; });
+const oldRead = queueContext.load(true);
+queueContext.FirestoreContentService.getPublishingJobs = async () => [];
+await queueContext.load();
+rejectOld(Error('late'));
+await oldRead;
+assert.equal(queueContext.state, 'ready');
+assert.equal(queueContext.jobs.length, 0);
+
 // Echter Queue-Schreibpfad: konkrete Diagnose statt einer falschen lokalen Speicherzusage.
 for (const [failure, expected] of [
   [Object.assign(new Error('private data https://secret.invalid'), { code: 'permission-denied' }), /Schreibzugriff.*permission-denied/],
