@@ -310,7 +310,7 @@ export const ProjectSettingsModal: React.FC<ProjectSettingsModalProps> = ({
               ['verifiedSources', 'Bis zu zwei erreichbare Fachstellenquellen automatisch auswählen'],
               ['imageAsFeatured', 'Ein ausgewähltes Artikelbild zusätzlich als Beitragsbild verwenden'],
             ] as const).map(([key, label]) => <label key={key} className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={resolveProjectBlogDefaults(formData)[key]} onChange={event => setFormData({ ...formData, blogDefaults: { ...resolveProjectBlogDefaults(formData), [key]: event.target.checked } })} />
+              <input type="checkbox" name={`blogDefaults.${key}`} checked={resolveProjectBlogDefaults(formData)[key]} onChange={event => setFormData({ ...formData, blogDefaults: { ...resolveProjectBlogDefaults(formData), [key]: event.target.checked } })} />
               {hubText(label)}
             </label>)}
             <p className="text-xs text-slate-600">{hubText('Bilder und Alt-Texte werden weiterhin passend zum einzelnen Artikel gewählt. Die fachliche Prüfung vor Veröffentlichung bleibt erforderlich.')}</p>
