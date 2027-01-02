@@ -4,7 +4,8 @@ import {
   doc, 
   setDoc, 
   getDoc, 
-  getDocs, 
+  getDocs,
+  getDocsFromServer,
   query, 
   where, 
   deleteDoc, 
@@ -72,7 +73,7 @@ function rethrowFirestoreWriteError(err: unknown): never {
   throw new Error(firestoreWriteErrorMessage(err));
 }
 
-async function firestoreWithTimeout<T>(promise: Promise<T>, timeoutMs: number = 2000): Promise<T> {
+async function firestoreWithTimeout<T>(promise: Promise<T>, timeoutMs: number = 2000, onError = handleFirestoreError): Promise<T> {
   let timeoutHandle: NodeJS.Timeout;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutHandle = setTimeout(() => reject(new Error('Firestore operation timed out')), timeoutMs);
@@ -81,7 +82,7 @@ async function firestoreWithTimeout<T>(promise: Promise<T>, timeoutMs: number = 
     setFirestoreOperational(true);
     return result;
   }, error => {
-    handleFirestoreError(error);
+    onError(error);
     throw error;
   }).finally(() => clearTimeout(timeoutHandle));
 }
@@ -281,19 +282,25 @@ export class FirestoreContentService {
   static async getPublishingJobs(userId?: string, contentProjectId?: string): Promise<PublishingJob[]> {
     if (!userId) return [];
 
-    try {
-      let q = query(collection(db, COLLECTION_PUBLISHING_JOBS), where('userId', '==', userId));
-      const snapshot = await firestoreWithTimeout(getDocs(q), 1500);
-      let list = snapshot.docs.map((d) => ({ ...(d.data() as PublishingJob), id: d.id }));
-      if (contentProjectId) {
-        list = list.filter((j) => j.contentProjectId === contentProjectId);
+    const filters = [where('userId', '==', userId)];
+    if (contentProjectId) filters.push(where('contentProjectId', '==', contentProjectId));
+    const q = query(collection(db, COLLECTION_PUBLISHING_JOBS), ...filters);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        // A slow queue read must not disable writes elsewhere in the app.
+        const snapshot = await firestoreWithTimeout(getDocsFromServer(q), 8000, () => {});
+        const list = snapshot.docs.map(d => ({ ...(d.data() as PublishingJob), id: d.id }));
+        if (!contentProjectId) saveAllPublishingJobs(list, userId);
+        return list.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+      } catch (error) {
+        const code = (error as { code?: string })?.code;
+        const transient = error instanceof Error && error.message === 'Firestore operation timed out'
+          || ['unavailable', 'deadline-exceeded', 'aborted'].includes(code ?? '');
+        if (attempt || !transient) break;
+        await new Promise(resolve => setTimeout(resolve, 300));
       }
-      saveAllPublishingJobs(list, userId);
-      return list.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
-    } catch (err) {
-      handleFirestoreError(err);
-      throw new Error('Die Veröffentlichungswarteschlange konnte nicht aus Firestore geladen werden.');
     }
+    throw new Error('Die Veröffentlichungswarteschlange konnte nicht aus Firestore geladen werden.');
   }
 
   static async savePublicationSchedule(userId: string, job: PublishingJob, scheduler: SchedulerJob): Promise<void> {

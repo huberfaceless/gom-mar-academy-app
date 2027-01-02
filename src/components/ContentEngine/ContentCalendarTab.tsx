@@ -40,7 +40,6 @@ import {
   ContentStatus, 
   PublishingJob, 
   PinterestBoard,
-  SchedulerJob, 
   toCanonicalStatus 
 } from '../../types/contentEngine';
 import { FirestoreContentService } from '../../services/firestoreContentService';
@@ -154,7 +153,11 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   const [dateDrafts, setDateDrafts] = useState<Record<string, string>>({});
   const savingDateRef = useRef(false);
   const [savingDateId, setSavingDateId] = useState<string | null>(null);
-  const [schedulerJobs, setSchedulerJobs] = useState<SchedulerJob[]>([]);
+  const [queueState, setQueueState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const queueUnavailable = queueState !== 'ready';
+  const queueMessage = queueState === 'error'
+    ? hubText('Die Veröffentlichungswarteschlange konnte nicht aus Firestore geladen werden.')
+    : { de: 'Warteschlange wird geladen …', en: 'Loading queue …', pl: 'Trwa ładowanie kolejki …' }[language];
   const [isLoadingJobs, setIsLoadingJobs] = useState<boolean>(false);
   const [activeJobRunningId, setActiveJobRunningId] = useState<string | null>(null);
   const enqueueInProgress = useRef(false);
@@ -233,23 +236,20 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
   const jobsRequestId = useRef(0);
 
-  // Load Publishing & Scheduler jobs from Firestore and fetch backend scheduler status
+  const readingQueue = useRef(false);
   const loadJobs = useCallback(async (silent = false) => {
-    if (!user?.uid) return;
+    if (!user?.uid) {
+      setQueueState('error');
+      return;
+    }
     const requestId = ++jobsRequestId.current;
+    readingQueue.current = true;
     if (!silent) setIsLoadingJobs(true);
     try {
-      const [pJobs, sJobs] = await Promise.allSettled([
-        FirestoreContentService.getPublishingJobs(user.uid, project.id),
-        FirestoreContentService.getSchedulerJobs(user.uid),
-      ]);
+      const jobs = await FirestoreContentService.getPublishingJobs(user.uid, project.id);
       if (requestId !== jobsRequestId.current) return;
-      if (pJobs.status === 'fulfilled') setPublishingJobs(pJobs.value);
-      else if (!silent) setActionNotice({
-        text: hubText('Die Veröffentlichungswarteschlange konnte nicht aus Firestore geladen werden.'),
-        type: 'warning',
-      });
-      if (sJobs.status === 'fulfilled') setSchedulerJobs(sJobs.value);
+      setPublishingJobs(jobs);
+      setQueueState('ready');
 
       // Fetch server background scheduler status
       authenticatedFetch('/api/scheduler/status')
@@ -260,10 +260,13 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           }
         })
         .catch(() => {});
-    } catch (err) {
-      console.warn('Error loading publishing jobs:', err);
+    } catch {
+      if (requestId === jobsRequestId.current) setQueueState('error');
     } finally {
-      if (requestId === jobsRequestId.current) setIsLoadingJobs(false);
+      if (requestId === jobsRequestId.current) {
+        readingQueue.current = false;
+        setIsLoadingJobs(false);
+      }
     }
   }, [project.id, user?.uid]);
 
@@ -303,7 +306,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
   useEffect(() => {
     void loadJobs();
     const refreshVisibleJobs = () => {
-      if (document.visibilityState === 'visible') void loadJobs(true);
+      if (!readingQueue.current && document.visibilityState === 'visible') void loadJobs(true);
     };
     const refreshTimer = window.setInterval(refreshVisibleJobs, 30_000);
     document.addEventListener('visibilitychange', refreshVisibleJobs);
@@ -674,7 +677,6 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
         if (!user?.uid) throw new Error(hubText("Bitte melde dich an, um den Auftrag zu verschieben."));
         await FirestoreContentService.reschedulePublishingJob(user.uid, matchingJob.id, scheduledAt);
         setPublishingJobs(jobs => jobs.map(job => job.id === matchingJob.id ? { ...job, scheduledAt } : job));
-        setSchedulerJobs(jobs => jobs.map(job => job.publishingJobId === matchingJob.id ? { ...job, scheduledAt } : job));
       }
       const projectSaved = await updateProjectDate(itemId, newDate);
       if (projectSaved === false) {
@@ -873,7 +875,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           <button
             type="button"
             onClick={handleApproveAndEnqueueAll}
-            disabled={hasPendingDate || isEnqueueing || Boolean(savingBoardId)}
+            disabled={queueUnavailable || hasPendingDate || isEnqueueing || Boolean(savingBoardId)}
             className="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-emerald-600/20 flex items-center gap-2 transition-all cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
@@ -883,6 +885,16 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
       </div>
 
       {/* Action Notice Alert */}
+      {queueUnavailable && (
+        <div role={queueState === 'error' ? 'alert' : 'status'} className="rounded-xl bg-amber-50 p-4 text-amber-900">
+          {queueMessage}
+          {queueState === 'error' && (
+            <button type="button" className="ml-3 underline" disabled={isLoadingJobs} onClick={() => void loadJobs()}>
+              {hubText("Aktualisieren")}
+            </button>
+          )}
+        </div>
+      )}
       {actionNotice && (
         <div className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-start gap-3 transition-all ${
           actionNotice.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
@@ -959,7 +971,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
 
       {filteredItems.some(item => item.platform === 'PINTEREST') &&
         <PinPlanner project={project} campaigns={campaigns} uid={user?.uid || ''} window={pinWindow}
-          disabled={hasPendingDate || isEnqueueing || Boolean(savingBoardId) || isLoadingJobs || Boolean(activeJobRunningId)}
+          disabled={queueUnavailable || hasPendingDate || isEnqueueing || Boolean(savingBoardId) || isLoadingJobs || Boolean(activeJobRunningId)}
           save={onUpdateProject}/>}
       {filteredItems.some(item => item.platform === 'PINTEREST') &&
         <PinCampaignPreview settings={project.projectSettings} cards={filteredItems.filter(item => item.platform === 'PINTEREST').map((item, index) => {
@@ -1035,7 +1047,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                 <div className="flex flex-col gap-2">
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">{hubText("Ziel-Pinnwand auf Pinterest")}<select
                     value={item.payloadData.boardId || ''}
-                    disabled={isEnqueueing || loadingPinterestBoards || Boolean(savingBoardId) || Boolean(matchingJob && (matchingJob.status === 'PUBLISHING' || matchingJob.status === 'PUBLISHED' || matchingJob.publicationUncertain))}
+                    disabled={queueUnavailable || isEnqueueing || loadingPinterestBoards || Boolean(savingBoardId) || Boolean(matchingJob && (matchingJob.status === 'PUBLISHING' || matchingJob.status === 'PUBLISHED' || matchingJob.publicationUncertain))}
                     onChange={event => void handlePinterestBoardChange(item.id, event.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:opacity-50"
                   >
@@ -1065,14 +1077,14 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                     title={hubText("Wähle Datum und Uhrzeit und speichere den Termin.")}
                     step="60"
                     value={dateDrafts[item.id] ?? (matchingJob ? formatLocalDateTime(matchingJob.scheduledAt) : item.scheduledDate)}
-                    disabled={isEnqueueing || Boolean(savingDateId) || Boolean(matchingJob && matchingJob.status !== 'SCHEDULED')}
+                    disabled={queueUnavailable || isEnqueueing || Boolean(savingDateId) || Boolean(matchingJob && matchingJob.status !== 'SCHEDULED')}
                     onChange={(e) => setDateDrafts(drafts => ({ ...drafts, [item.id]: e.target.value }))}
                     className="min-w-0 max-w-full bg-transparent text-xs font-semibold text-slate-700 outline-hidden cursor-pointer"
                   />
                 </div>
                 {dateDrafts[item.id] !== undefined && (
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={Boolean(savingDateId)}
+                    <button type="button" disabled={queueUnavailable || Boolean(savingDateId)}
                       onClick={() => void handleDateChange(item.id, dateDrafts[item.id])}
                       className="rounded-xl bg-purple-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">
                       {hubText("Termin speichern")}
@@ -1087,7 +1099,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                 <select
                   value={rawStatus}
                   aria-label={hubText("Status")}
-                  disabled={hasPendingDate || isEnqueueing || Boolean(matchingJob) || Boolean(savingBoardId)}
+                  disabled={queueUnavailable || hasPendingDate || isEnqueueing || Boolean(matchingJob) || Boolean(savingBoardId)}
                   onChange={(e) => handleStatusChange(item.id, e.target.value as ContentStatus)}
                   className="max-w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-hidden cursor-pointer"
                 >
@@ -1110,7 +1122,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEnqueueItem(item)}
-                    disabled={hasPendingDate || isEnqueueing || Boolean(savingBoardId)}
+                    disabled={queueUnavailable || hasPendingDate || isEnqueueing || Boolean(savingBoardId)}
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={hubText("In die Firestore-Veröffentlichungswarteschlange einreihen")}
                   >
@@ -1125,7 +1137,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                 ) : (
                   <button
                     type="button"
-                    disabled={hasPendingDate || activeJobRunningId === matchingJob.id || matchingJob.status !== 'SCHEDULED'}
+                    disabled={queueUnavailable || hasPendingDate || activeJobRunningId === matchingJob.id || matchingJob.status !== 'SCHEDULED'}
                     onClick={() => handleExecuteJob(matchingJob)}
                     className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                     title={hubText("Jetzt veröffentlichen")}
@@ -1169,7 +1181,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                 <h3 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
                   <span>{hubText("Firestore-Veröffentlichungswarteschlange und Server-Zeitsteuerung")}</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                    {publishingJobs.length} Jobs
+                    {queueUnavailable ? '—' : publishingJobs.length + ' Jobs'}
                   </span>
                 </h3>
                 {schedulerServerStatus?.active ? (
@@ -1187,7 +1199,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
             <button
               type="button"
               onClick={handleTriggerServerSweep}
-              disabled={isTriggeringSweep}
+              disabled={queueUnavailable || isTriggeringSweep}
               className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-purple-900/30 cursor-pointer disabled:opacity-50"
               title={hubText("Führt sofort eine Prüfung der Server-Zeitsteuerung aus")}
             >
@@ -1207,7 +1219,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
           </div>
         </div>
 
-        {publishingJobs.length === 0 ? (
+        {queueUnavailable ? <p className="p-5 text-amber-300">{queueMessage}</p> : publishingJobs.length === 0 ? (
           <div className="p-8 text-center bg-slate-950/60 rounded-2xl border border-slate-800/80 text-xs text-slate-400 space-y-2">
             <Clock className="w-8 h-8 text-slate-600 mx-auto" />
             <p className="font-semibold text-slate-300">{hubText("Aktuell befinden sich keine Aufträge in der Veröffentlichungswarteschlange.")}</p>
@@ -1320,7 +1332,7 @@ export const ContentCalendarTab: React.FC<ContentCalendarTabProps> = ({
                         ) : (
                           <button
                             type="button"
-                            disabled={hasPendingDate || isRunning || job.status !== 'SCHEDULED'}
+                            disabled={queueUnavailable || hasPendingDate || isRunning || job.status !== 'SCHEDULED'}
                             onClick={() => handleExecuteJob(job)}
                             className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                             title={hubText("Jetzt veröffentlichen")}

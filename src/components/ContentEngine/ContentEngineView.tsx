@@ -1161,7 +1161,7 @@ export const ContentEngineView: React.FC<{ isAdmin?: boolean; onEmailCampaignImp
             <ContentCalendarTab
               campaigns={scopedProjects}
               pinWindow={activeProjectSettings.pinWindow}
-              key={activeContentProject.id}
+              key={JSON.stringify([userId, activeContentProject.id])}
               project={activeContentProject}
               onOpenWordPress={isAdmin ? () => setWordpressContentId(activeContentProject.id) : undefined}
               onUpdateProject={handleUpdateActiveProject}
