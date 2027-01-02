@@ -89,5 +89,13 @@ assert.equal((await invoke()).referenceCheck, 'unavailable', 'Source outages are
 console.log('Projektvorgaben geprüft: Speicherung/Neuladen, Kontotrennung, explizites Deaktivieren, automatische Keyword-Prüfung, themenbezogene Slugs/Kategorien, neue Quellenprüfung und keine Bildübernahme.');
 
 const modal = (blogDefaults: ProjectBlogDefaults) => renderToStaticMarkup(React.createElement(LanguageProvider, null, React.createElement(ProjectSettingsModal, { isOpen: true, project: { ...settings, blogDefaults }, onClose() {}, onSave() {} })));
-assert.equal((modal(off).match(/checked=""/g) || []).length, 0, 'Saved disabled defaults are reflected by the form');
-assert.equal((modal(defaults).match(/checked=""/g) || []).length, 5, 'The five automatic defaults are visibly enabled');
+// Other fieldsets (including Pinterest weekdays) have independent defaults.
+for (const values of [off, defaults]) {
+  const inputs = modal(values).match(/<input[^>]*name="blogDefaults[.][^"]+"[^>]*>/g) ?? [];
+  assert.equal(inputs.length, 6);
+  for (const [key, enabled] of Object.entries(values)) {
+    const input = inputs.find(tag => tag.includes(`name="blogDefaults.${key}"`));
+    assert.ok(input, key);
+    assert.equal(input.includes('checked=""'), enabled, key);
+  }
+}
