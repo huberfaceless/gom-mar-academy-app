@@ -4,6 +4,14 @@ In der Desktopansicht unter AI Content Hub → Pinterest einen vorhandenen Pin a
 
 Der Export erstellt ein stummes H.264-Video mit 1080 × 1620 Pixeln und 24 Bildern pro Sekunde. Das Originaldesign bildet den Schluss. Für ein abweichendes Hintergrundbild oder andere Texte zuerst den Pin im Designer ändern. Nach Änderungen am Design das Video erneut speichern.
 
+## Pinterest-Markenprofil
+
+In den Projekteinstellungen das Pinterest-Markenprofil aktivieren. Website und Projektname stammen aus den vorhandenen Feldern. Ein eigener Markentext pro Pin hat Vorrang. PNG, JPEG oder WebP bis 2 MB werden vor dem Speichern auf eine transparente PNG-Fläche mit 120 × 72 Pixeln eingepasst. Das Logo ist Bestandteil der Projekteinstellungen. Die Vorschau zeigt die gewählten Farben und die Schrift. Bei geringem Kontrast wird die Textfarbe auf Schwarz oder Weiß korrigiert.
+
+Die sechs Wochenlayouts übernehmen Hintergrund, Text und Akzent. Individuelle ältere Layouts behalten ihre eigene Farbwelt und verwenden die Markenschrift und das Logo im Kopfbereich. Die Videovorschau übernimmt Logo, Schrift und Akzent. Das Schlussbild zeigt das Pin-Design. Instagram bleibt unabhängig.
+
+Im Admin-Pilot können Animation, Dauer und Videoanteil pro Projekt voreingestellt werden. „Automatisch“ verwendet den Pin-Typ. Ohne Stichpunkte wird eine andere Vorlage als die Checkliste benutzt. Die Mehrfachauswahl rundet den gewünschten Anteil auf die nächste ganze Pin-Anzahl und schützt vorhandene Videos. Ohne Profil gilt weiterhin die bisherige Vorauswahl. Ein geändertes Profil wirkt auf neue Exporte und Vorschauen. Gespeicherte MP4-Dateien müssen bei Bedarf manuell neu erstellt werden. Bereits eingereihte Aufträge bleiben unverändert.
+
 ## Mehrere Pins animieren
 
 „Mehrere Pins animieren“ öffnet eine Vorauswahl aller bearbeitbaren Bilder der Kampagne. Bereits veröffentlichte, eingeplante oder mit Videos versehene Pins bleiben unberührt. Unerwünschte Einträge abwählen. Die Vorlage lässt sich je Pin ändern, die Dauer gilt für die gesamte Auswahl. Listen ohne Stichpunkte verwenden eine Textanimation statt der Checkliste.
@@ -12,7 +20,7 @@ Der Export erstellt ein stummes H.264-Video mit 1080 × 1620 Pixeln und 24 Bilde
 
 ## Bild- und Videoanteil festlegen
 
-Unter „Mehrere Pins animieren“ zeigt „Videos insgesamt“ den aktuellen Anteil einschließlich gespeicherter und veröffentlichter Videos. Eine andere Anzahl verteilt neue Videos auf freie Positionen in der Pin-Reihenfolge. „50/50 vorschlagen“ wählt die Hälfte der Kampagne (aufgerundet), soweit die vorhandenen Videos und gesperrten Pins das erlauben. Die Angabe in Klammern zeigt das erreichbare Ergebnis. Die Auswahl kann anschließend von Hand verändert werden. Erst „Videos speichern“ erstellt die Videos.
+Unter „Mehrere Pins animieren“ zeigt „Videos insgesamt“ den aktuellen Anteil einschließlich gespeicherter und veröffentlichter Videos. Eine andere Anzahl verteilt neue Videos auf freie Positionen in der Pin-Reihenfolge. „50% vorschlagen“ wählt ohne Markenprofil die Hälfte der Kampagne (aufgerundet), soweit die vorhandenen Videos und gesperrten Pins das erlauben. Die Angabe in Klammern zeigt das erreichbare Ergebnis. Die Auswahl kann anschließend von Hand verändert werden. Erst „Videos speichern“ erstellt die Videos.
 
 Unter „Kalender & Freigabe“ die „Pinterest-Vorschau“ aufklappen. Videos werden bei Bedarf per MP4-Schaltfläche geladen. „Zum Eintrag“ fokussiert die zugehörige Karte für die Einzelplanung. Entwurfstermine lösen keine Veröffentlichung aus.
 

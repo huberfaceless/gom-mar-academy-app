@@ -1,4 +1,5 @@
-import { campaignMix, canAnimate, hasSteps, renderBatch, suggestedStyle } from "../../utils/pinMix";
+import { brandProfile, projectMotion } from '../../utils/pinBrandProfile';
+import { campaignMix, canAnimate, hasSteps, renderBatch } from "../../utils/pinMix";
 import { uploadPin } from './PinVideo';
 import { useEffect, useRef, useState } from 'react';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
@@ -61,6 +62,7 @@ const access = async (signal: AbortSignal): Promise<Style[]> => {
 export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
   onSave?: (video: NonNullable<PinterestPin["video"]>) => unknown; pin: PinterestPin; settings: ProjectSettings; onClose: () => void;
 }) {
+  const profile = brandProfile(settings);
   const { language } = useContentHubCopy();
   const t = copy[language] || copy.de;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -68,7 +70,7 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
   const task = useRef<AbortController | null>(null);
   const [studio, setStudio] = useState<{ scene: Scene; styles: Style[] }>();
   const [style, setStyle] = useState<Style>(pin.video?.style || 'zoom');
-  const [seconds, setSeconds] = useState<Duration>(pin.video?.seconds || 10);
+  const [seconds, setSeconds] = useState<Duration>(pin.video?.seconds || profile?.seconds || 10);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -86,7 +88,7 @@ export default function PinMotionStudio({ pin, settings, onSave, onClose }: {
       const scene = await preparePin(pin, settings);
       if (controller.signal.aborted) return;
       setStudio({ scene, styles });
-      const preferred = pin.video?.style || suggestedStyle(pin);
+      const preferred = pin.video?.style || projectMotion(pin,profile);
       setStyle(styles.includes(preferred) && (preferred !== 'steps' || scene.points.length) ? preferred : 'zoom');
       setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }).catch(() => { if (!controller.signal.aborted) setError('failed'); });
@@ -205,21 +207,24 @@ const batchText = {
 export function PinBatch({ pins, settings, save, close }: {
   pins: PinterestPin[]; settings: ProjectSettings; save: (pins: PinterestPin[]) => unknown; close: () => void;
 }) {
+  const profile = brandProfile(settings);
   const { language } = useContentHubCopy();
   const t = batchText[language], common = copy[language];
   const modal = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   const existing = pins.filter(pin => pin.video).length;
   const available = pins.filter(canAnimate).length;
-  const balanced = existing + campaignMix(pins).size;
+  const percent = profile?.videoPercent ?? 50;
+  const preferredMix = campaignMix(pins, Math.round(pins.length * percent / 100));
+  const balanced = existing + preferredMix.size;
   const mix = {
-    de: ['Videos insgesamt', '50/50 vorschlagen', 'Bild', 'Vorhandene Videos zählen mit und bleiben erhalten.'],
-    en: ['Total videos', 'Suggest 50/50', 'Image', 'Existing videos count towards the total and are kept.'],
-    pl: ['Łącznie filmów', 'Zaproponuj 50/50', 'Obraz', 'Istniejące filmy są wliczone i pozostaną bez zmian.'],
+    de: ['Videos insgesamt', percent + '% vorschlagen', 'Bild', 'Vorhandene Videos zählen mit und bleiben erhalten.'],
+    en: ['Total videos', 'Suggest ' + percent + '%', 'Image', 'Existing videos count towards the total and are kept.'],
+    pl: ['Łącznie filmów', 'Zaproponuj ' + percent + '%', 'Obraz', 'Istniejące filmy są wliczone i pozostaną bez zmian.'],
   }[language];
   const [styles, setStyles] = useState<Style[]>([]);
   const [choices, setChoices] = useState(new Map<number, Style>());
-  const [seconds, setSeconds] = useState<Duration>(10);
+  const [seconds, setSeconds] = useState<Duration>(profile?.seconds || 10);
   const [phase, setPhase] = useState<'loading'|'ready'|'running'|'saving'|'done'|'failed'>('loading');
   const [progress, setProgress] = useState('');
   const source = JSON.stringify([pins, settings]);
@@ -240,8 +245,8 @@ export function PinBatch({ pins, settings, save, close }: {
       if (check.signal.aborted) return;
       setStyles(allowed);
       setChoices(new Map(pins.flatMap((pin, i) => {
-        const style = suggestedStyle(pin);
-        return canAnimate(pin) ? [[i, allowed.includes(style) ? style : 'zoom'] as const] : [];
+        const style = projectMotion(pin,profile);
+        return canAnimate(pin) && (!profile || preferredMix.has(i)) ? [[i, allowed.includes(style) ? style : 'zoom'] as const] : [];
       })));
       setPhase('ready');
     }).catch(() => { if (!check.signal.aborted) setPhase('failed'); });
@@ -253,7 +258,7 @@ export function PinBatch({ pins, settings, save, close }: {
     const next = new Map<number, Style>();
     pins.forEach((pin, i) => {
       if (!selection.has(i)) return;
-      const style = choices.get(i) || suggestedStyle(pin);
+      const style = choices.get(i) || projectMotion(pin,profile);
       next.set(i, styles.includes(style) ? style : 'zoom');
     });
     setChoices(next);
@@ -316,7 +321,7 @@ export function PinBatch({ pins, settings, save, close }: {
           };
           return <div key={pin.id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
             <label className="flex flex-1 gap-2"><input type="checkbox" checked={!!style}
-              onChange={e => change(e.target.checked ? (styles.includes(suggestedStyle(pin)) ? suggestedStyle(pin) : 'zoom') : undefined)}/>
+              onChange={e => change(e.target.checked ? (styles.includes(projectMotion(pin,profile)) ? projectMotion(pin,profile) : 'zoom') : undefined)}/>
               #{i + 1} {pin.title}</label>
             {style && <select className="rounded border p-2" aria-label={'#' + (i + 1) + ' · ' + pin.title}
               value={style} onChange={e => change(e.target.value as Style)}>

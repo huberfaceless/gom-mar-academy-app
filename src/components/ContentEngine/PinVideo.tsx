@@ -1,3 +1,4 @@
+import { brandProfile, projectMotion } from '../../utils/pinBrandProfile';
 import { useEffect, useRef, useState } from 'react';
 import { authenticatedFetch } from '../../services/authenticatedFetch';
 import { useContentHubCopy } from '../../i18n/useContentHubCopy';
@@ -47,6 +48,8 @@ export function PinMix({ pins, settings, save }: {
   pins: PinterestPin[]; settings: ProjectSettings; save: (pins: PinterestPin[]) => unknown;
 }) {
   const { language } = useContentHubCopy();
+  const profile = brandProfile(settings);
+  const seconds = profile?.seconds ?? 10;
   const t = labels[language];
   const editable = pins.filter(p => isEditablePinterestTarget(p.status));
   const [count,setCount] = useState(1);
@@ -72,12 +75,13 @@ export function PinMix({ pins, settings, save }: {
         signal.throwIfAborted();
         const pos = pins.indexOf(pin);
         if (!selected.has(i)) { next[pos] = { ...pin, video: null }; continue; }
-        const style = (['zoom','type','split','focus','curtain'] as const)[index++ % 5];
+        const style = profile ? projectMotion(pin, profile) : (['zoom','type','split','focus','curtain'] as const)[index % 5];
+        index++;
         if (pin.video) continue;
         const scene = await preparePin(pin,settings);
-        const blob = await exportPin(scene,style,10,signal,p => setProgress(index + '/' + n + ' · ' + p + '%'));
+        const blob = await exportPin(scene,style,seconds,signal,p => setProgress(index + '/' + n + ' · ' + p + '%'));
         const id = await uploadPin(blob,signal);
-        next[pos] = { ...pin, video: { id, style, seconds: 10 } };
+        next[pos] = { ...pin, video: { id, style, seconds } };
       }
       signal.throwIfAborted();
       if (await save(next) === false) throw new Error();
@@ -90,7 +94,7 @@ export function PinMix({ pins, settings, save }: {
     <label>{t[0]} <select className="my-2 rounded border p-2" value={n} onChange={e => setCount(Number(e.target.value))}>
       {Array.from({ length: editable.length + 1 },(_,i) => <option key={i}>{i}</option>)}
     </select></label>
-    <p>{t[2]}</p><p>MP4 · {editable.map((p,i) => selected.has(i) ? '#' + (pins.indexOf(p)+1) : '').filter(Boolean).join(', ') || '—'}</p>
+    <p>{t[2].replace('10', String(seconds))}</p><p>MP4 · {editable.map((p,i) => selected.has(i) ? '#' + (pins.indexOf(p)+1) : '').filter(Boolean).join(', ') || '—'}</p>
     <button type="button" className="mt-2 rounded bg-teal-800 p-2 text-white" onClick={apply}>{t[1]}</button>
     {progress === t[4] && <p role="alert">{progress}</p>}
     <dialog ref={modal} className="m-auto rounded-xl p-6 backdrop:bg-black/50" onCancel={() => task.current?.abort()}>
